@@ -1,0 +1,4 @@
+# Só para test.sh: publica o banco numa porta aleatória em localhost.
+services:
+  db:
+    ports: ["127.0.0.1::5432"]
