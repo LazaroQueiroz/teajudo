@@ -1,0 +1,81 @@
+# Nome fixo: evita colidir com outros projetos Compose em pastas chamadas "server".
+name: teajudo
+
+x-logging: &logging
+  driver: json-file
+  options: {max-size: "10m", max-file: "3"}
+
+services:
+  db:
+    image: postgres:17.12-bookworm
+    environment:
+      POSTGRES_DB: teajudo
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?defina em server/.env}
+      DB_OWNER_PASSWORD: ${DB_OWNER_PASSWORD:?defina em server/.env}
+      DB_APP_PASSWORD: ${DB_APP_PASSWORD:?defina em server/.env}
+    # terse e sem STATEMENT: erros do banco não levam e-mails nem mensagens para o log.
+    command: postgres -c log_error_verbosity=terse -c log_min_error_statement=panic
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./initdb.sh:/docker-entrypoint-initdb.d/initdb.sh:ro
+    healthcheck:
+      # -h 127.0.0.1 só responde depois que o initdb.sh terminou.
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "postgres", "-d", "teajudo"]
+      interval: 3s
+      retries: 20
+    restart: unless-stopped
+    logging: *logging
+
+  migrate:
+    image: ghcr.io/amacneil/dbmate:2.39.0
+    environment:
+      # Senhas entram numa URL: use só letras e números (openssl rand -hex 24).
+      DATABASE_URL: postgres://teajudo_owner:${DB_OWNER_PASSWORD}@db:5432/teajudo?sslmode=disable
+    command: ["--no-dump-schema", "up"]
+    volumes:
+      - ./migrations:/db/migrations:ro
+    depends_on:
+      db:
+        condition: service_healthy
+
+  api:
+    build: .
+    environment:
+      DATABASE_URL: postgres://teajudo_app:${DB_APP_PASSWORD}@db:5432/teajudo
+      APP_ENV: ${APP_ENV:-production}
+    ports:
+      - "127.0.0.1:${PORT:-8001}:8000"
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=3)"]
+      interval: 15s
+      start_period: 10s
+      start_interval: 2s
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 512m
+    restart: unless-stopped
+    logging: *logging
+
+  caddy:
+    profiles: [tls]
+    image: caddy:2.11.9-alpine
+    environment:
+      DOMAIN: ${DOMAIN:-localhost}
+    ports: ["80:80", "443:443", "443:443/udp"]
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+    depends_on:
+      api:
+        condition: service_healthy
+    restart: unless-stopped
+    logging: *logging
+
+volumes:
+  pgdata:
+  caddy_data:

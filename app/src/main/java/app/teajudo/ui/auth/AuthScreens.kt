@@ -1,5 +1,7 @@
-package app.teajudo.ui
+package app.teajudo.ui.auth
 
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -26,7 +28,6 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -42,18 +43,29 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import app.teajudo.data.Role
-import app.teajudo.data.TeaRepository
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.material3.Checkbox
+import androidx.compose.ui.semantics.Role as SemanticsRole
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.teajudo.model.Role
+import app.teajudo.ui.components.BackLink
+import app.teajudo.ui.components.Brand
+import app.teajudo.ui.components.Gap
+import app.teajudo.ui.components.Logo
+import app.teajudo.ui.components.NavyButton
+import app.teajudo.ui.theme.Blue
+import app.teajudo.ui.theme.Navy
+import app.teajudo.ui.theme.Red
 
 /** Fundo azul das telas de entrada, com a engrenagem de configurações no canto. */
 @Composable
-private fun BlueScreen(onSettings: (() -> Unit)?, content: @Composable () -> Unit) =
+internal fun BlueScreen(onSettings: (() -> Unit)?, content: @Composable () -> Unit) =
     Box(Modifier.fillMaxSize().background(Blue).statusBarsPadding()) {
         if (onSettings != null) IconButton(onSettings, Modifier.align(Alignment.TopEnd)) {
             Icon(Icons.Filled.Settings, "Configurações", tint = Color.White)
         }
         Column(
-            Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp),
+            Modifier.fillMaxSize().imePadding().verticalScroll(rememberScrollState()).padding(24.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center,
         ) { content() }
@@ -64,7 +76,7 @@ fun LandingScreen(onLogin: () -> Unit, onSignUp: () -> Unit, onSettings: () -> U
     Logo(64.dp)
     Text("TEAjudo", color = Color.White, fontSize = 48.sp, fontWeight = FontWeight.Bold)
     Gap(24.dp)
-    NavyButton("Entrar", Modifier.fillMaxWidth(0.6f), onLogin)
+    NavyButton("Entrar", Modifier.fillMaxWidth(0.6f), onClick = onLogin)
     Button(
         onSignUp, Modifier.fillMaxWidth(0.6f),
         colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = Navy),
@@ -75,9 +87,9 @@ fun LandingScreen(onLogin: () -> Unit, onSignUp: () -> Unit, onSettings: () -> U
 fun UserSelectionScreen(onPick: (Role) -> Unit, onSettings: () -> Unit) = BlueScreen(onSettings) {
     Brand("Como você pretende\nusar o app?")
     Gap(24.dp)
-    RoleCard("Sou pai/mãe/tutor", "Receba suporte e informações para apoiar seu filho", Icons.Filled.Face) { onPick(Role.FAMILIA) }
+    RoleCard("Sou pai/mãe/tutor", "Receba suporte e informações para apoiar seu filho", Icons.Filled.Face) { onPick(Role.FAMILY) }
     Gap(16.dp)
-    RoleCard("Sou profissional", "Compartilhe conhecimento e conecte-se com famílias", Icons.Filled.Person) { onPick(Role.PROFISSIONAL) }
+    RoleCard("Sou profissional", "Compartilhe conhecimento e conecte-se com famílias", Icons.Filled.Person) { onPick(Role.PROFESSIONAL) }
 }
 
 @Composable
@@ -100,13 +112,14 @@ private fun FormCard(content: @Composable () -> Unit) = Card(
 ) { Column(Modifier.padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally) { content() } }
 
 @Composable
-private fun Field(label: String, value: String, hint: String, password: Boolean = false, email: Boolean = false, onChange: (String) -> Unit) =
+private fun Field(label: String, value: String, hint: String, password: Boolean = false, email: Boolean = false, last: Boolean = false, onChange: (String) -> Unit) =
     OutlinedTextField(
         value, onChange, Modifier.fillMaxWidth(),
         label = { Text(label) }, placeholder = { Text(hint) }, singleLine = true,
         visualTransformation = if (password) PasswordVisualTransformation() else androidx.compose.ui.text.input.VisualTransformation.None,
         keyboardOptions = KeyboardOptions(
             keyboardType = when { password -> KeyboardType.Password; email -> KeyboardType.Email; else -> KeyboardType.Text },
+            imeAction = if (last) ImeAction.Done else ImeAction.Next,
         ),
     )
 
@@ -116,62 +129,54 @@ private fun ErrorText(error: String?) {
 }
 
 @Composable
-fun SignUpScreen(repo: TeaRepository, role: Role, onDone: () -> Unit, onBack: () -> Unit, onSettings: () -> Unit) = BlueScreen(onSettings) {
+private fun Check(label: String, checked: Boolean, onChange: (Boolean) -> Unit) = Row(
+    Modifier.fillMaxWidth().toggleable(checked, role = SemanticsRole.Checkbox, onValueChange = onChange).padding(vertical = 8.dp),
+    verticalAlignment = Alignment.CenterVertically,
+) {
+    Checkbox(checked, null)
+    Text(label, fontSize = 13.sp, modifier = Modifier.padding(start = 8.dp))
+}
+
+@Composable
+fun SignUpScreen(vm: AuthViewModel, role: Role, onBack: () -> Unit, onSettings: () -> Unit) = BlueScreen(onSettings) {
+    val ui by vm.state.collectAsStateWithLifecycle()
     var name by rememberSaveable { mutableStateOf("") }
-    var funcao by rememberSaveable { mutableStateOf("") }
+    var occupation by rememberSaveable { mutableStateOf("") }
     var email by rememberSaveable { mutableStateOf("") }
     var password by rememberSaveable { mutableStateOf("") }
-    var error by rememberSaveable { mutableStateOf<String?>(null) }
+    var adult by rememberSaveable { mutableStateOf(false) }
+    var consent by rememberSaveable { mutableStateOf(false) }
     Brand("Cadastro")
     Gap(16.dp)
     FormCard {
         Field("Nome", name, "Seu nome completo") { name = it }
-        Field("Função", funcao, if (role == Role.FAMILIA) "tutor, responsável..." else "psicólogo, pedagoga...") { funcao = it }
+        Field("Função", occupation, if (role == Role.FAMILY) "tutor, responsável..." else "psicólogo, pedagoga...") { occupation = it }
         Field("Email", email, "exemplo@gmail.com", email = true) { email = it }
-        Field("Senha", password, "mínimo de 6 caracteres", password = true) { password = it }
-        ErrorText(error)
+        Field("Senha", password, "mínimo de 8 caracteres", password = true, last = true) { password = it }
+        Check("Tenho 18 anos ou mais", adult) { adult = it }
+        Check("Aceito os termos de uso e o tratamento dos meus dados (versão 2026-12)", consent) { consent = it }
+        ErrorText(ui.error)
         Gap(12.dp)
-        NavyButton("Cadastrar") {
-            error = repo.register(name, funcao, email, password, role)
-            if (error == null) onDone()
+        NavyButton(if (ui.loading) "Enviando..." else "Cadastrar", enabled = !ui.loading) {
+            vm.register(name, occupation, email, password, role, consent, adult)
         }
     }
     BackLink(onBack)
 }
 
 @Composable
-fun LoginScreen(repo: TeaRepository, onDone: () -> Unit, onBack: () -> Unit, onSettings: () -> Unit) = BlueScreen(onSettings) {
+fun LoginScreen(vm: AuthViewModel, onBack: () -> Unit, onSettings: () -> Unit) = BlueScreen(onSettings) {
+    val ui by vm.state.collectAsStateWithLifecycle()
     var email by rememberSaveable { mutableStateOf("") }
     var password by rememberSaveable { mutableStateOf("") }
-    var error by rememberSaveable { mutableStateOf<String?>(null) }
     Brand("Login")
     Gap(16.dp)
     FormCard {
         Field("Email", email, "exemplo@gmail.com", email = true) { email = it }
-        Field("Senha", password, "••••••••", password = true) { password = it }
-        ErrorText(error)
+        Field("Senha", password, "••••••••", password = true, last = true) { password = it }
+        ErrorText(ui.error)
         Gap(12.dp)
-        NavyButton("Entrar") {
-            error = repo.login(email, password)
-            if (error == null) onDone()
-        }
+        NavyButton(if (ui.loading) "Entrando..." else "Entrar", enabled = !ui.loading) { vm.login(email, password) }
     }
-    BackLink(onBack)
-}
-
-@Composable
-fun SettingsScreen(repo: TeaRepository, onBack: () -> Unit) = BlueScreen(null) {
-    Column(Modifier.fillMaxWidth(0.8f), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("Idioma", color = Color.White, modifier = Modifier.weight(1f))
-            Text("Português", color = Yellow)
-        }
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("Notificações", color = Color.White, modifier = Modifier.weight(1f))
-            Text(if (repo.notifications) "Ativadas" else "Desativadas", color = Yellow, modifier = Modifier.padding(end = 8.dp))
-            Switch(repo.notifications, { repo.notifications = it })
-        }
-    }
-    Gap(48.dp)
     BackLink(onBack)
 }

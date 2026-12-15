@@ -1,0 +1,247 @@
+# Fonte da verdade da API. App e servidor seguem este arquivo.
+openapi: 3.1.0
+info:
+  title: TEAjudo
+  version: "1"
+  description: |
+    JSON em camelCase, ids como string, datas ISO 8601 em UTC, campos nulos omitidos.
+    Erros em application/problem+json (RFC 9457); `detail` é uma frase em português que o app pode mostrar.
+    Listas: `?cursor=&limit=` (padrão 20, máximo 50) e resposta {items, nextCursor?}.
+    401 = token de acesso inválido ou expirado (o app renova uma vez). 403 = sem permissão.
+    404 também para recurso que o usuário não pode ver. 409 = conflito. 422 = validação. 429 = limite de tentativas.
+servers:
+  - url: /v1
+security:
+  - bearer: []
+
+paths:
+  /auth/register:
+    post:
+      security: []
+      requestBody: {$ref: '#/components/requestBodies/Register'}
+      responses: {"201": {$ref: '#/components/responses/Session'}}
+  /auth/login:
+    post:
+      security: []
+      requestBody: {content: {application/json: {schema: {type: object, required: [email, password], properties: {email: {type: string}, password: {type: string}}}}}}
+      responses: {"200": {$ref: '#/components/responses/Session'}}
+  /auth/refresh:
+    post:
+      security: []
+      description: Rotaciona o par. Reusar um refresh antigo revoga a sessão inteira.
+      requestBody: {$ref: '#/components/requestBodies/Refresh'}
+      responses: {"200": {$ref: '#/components/responses/Session'}}
+  /auth/logout:
+    post:
+      security: []
+      requestBody: {$ref: '#/components/requestBodies/Refresh'}
+      responses: {"204": {description: ok}}
+
+  /me:
+    get: {responses: {"200": {description: ok, content: {application/json: {schema: {$ref: '#/components/schemas/User'}}}}}}
+    patch:
+      requestBody: {content: {application/json: {schema: {type: object, properties: {name: {type: string, minLength: 1, maxLength: 80}, occupation: {type: string, maxLength: 80}, notifications: {type: boolean}}}}}}
+      responses: {"200": {description: User}}
+    delete:
+      description: Exclui a conta e os dados pessoais. Exige a senha.
+      requestBody: {content: {application/json: {schema: {type: object, required: [password], properties: {password: {type: string}}}}}}
+      responses: {"204": {description: ok}}
+  /me/export:
+    get: {responses: {"200": {description: Todos os dados da própria conta, em JSON}}}
+  /me/saved:
+    get: {responses: {"200": {description: Página de Post}}}
+  /me/professional:
+    put:
+      description: Só para role=professional. Volta a "pending" até a verificação administrativa.
+      requestBody: {content: {application/json: {schema: {type: object, required: [specialty, council, registry], properties: {specialty: {type: string, maxLength: 80}, council: {type: string, maxLength: 20}, registry: {type: string, maxLength: 30}}}}}}
+      responses: {"200": {description: User}}
+
+  /posts:
+    get:
+      description: Mais novas primeiro. `q` busca em título, texto e autor, sem diferenciar acentos nem maiúsculas.
+      parameters: [{name: q, in: query, schema: {type: string, maxLength: 100}}]
+      responses: {"200": {description: Página de Post}}
+    post:
+      description: Só profissional verificado.
+      requestBody: {content: {application/json: {schema: {type: object, required: [title, body], properties: {title: {type: string, minLength: 1, maxLength: 120}, body: {type: string, minLength: 1, maxLength: 5000}}}}}}
+      responses: {"201": {description: Post}}
+  /posts/{id}:
+    get: {responses: {"200": {description: Post}}}
+    delete: {responses: {"204": {description: só o autor ou moderador}}}
+  /posts/{id}/like:
+    put: {responses: {"204": {description: idempotente}}}
+    delete: {responses: {"204": {description: idempotente}}}
+  /posts/{id}/save:
+    put: {responses: {"204": {description: idempotente}}}
+    delete: {responses: {"204": {description: idempotente}}}
+  /posts/{id}/comments:
+    get: {responses: {"200": {description: Página de Comment, mais antigos primeiro}}}
+    post:
+      requestBody: {content: {application/json: {schema: {type: object, required: [text], properties: {text: {type: string, minLength: 1, maxLength: 500}}}}}}
+      responses: {"201": {description: Comment}}
+  /comments/{id}:
+    delete: {responses: {"204": {description: só o autor ou moderador}}}
+
+  /chats:
+    get: {responses: {"200": {description: "Página de Chat: todos os grupos (joined diz se participo) e minhas conversas diretas"}}}
+    post:
+      description: Abre (ou devolve) a conversa direta com um profissional verificado.
+      requestBody: {content: {application/json: {schema: {type: object, required: [professionalId], properties: {professionalId: {type: string}}}}}}
+      responses: {"200": {description: Chat}}
+  /chats/{id}/membership:
+    put: {responses: {"204": {description: entra em um grupo}}}
+    delete: {responses: {"204": {description: sai de um grupo}}}
+  /chats/{id}/messages:
+    get:
+      description: Só participantes. Mais novas primeiro; o cursor anda para o passado.
+      responses: {"200": {description: Página de Message}}
+    post:
+      description: Só participantes. Idempotente por (remetente, clientId).
+      requestBody: {content: {application/json: {schema: {type: object, required: [clientId, text], properties: {clientId: {type: string, format: uuid}, text: {type: string, minLength: 1, maxLength: 2000}}}}}}
+      responses: {"201": {description: Message}}
+  /chats/{id}/read:
+    put:
+      requestBody: {content: {application/json: {schema: {type: object, required: [messageId], properties: {messageId: {type: string}}}}}}
+      responses: {"204": {description: ok}}
+
+  /places:
+    get: {responses: {"200": {description: Página de Place; o app filtra por tipo, texto e distância}}}
+  /professionals:
+    get: {responses: {"200": {description: Página de Professional verificados}}}
+  /professionals/{id}:
+    get: {responses: {"200": {description: Professional}}}
+
+  /reports:
+    post:
+      requestBody: {content: {application/json: {schema: {type: object, required: [targetType, targetId, reason], properties: {targetType: {enum: [post, comment, message, user]}, targetId: {type: string}, reason: {type: string, minLength: 1, maxLength: 500}}}}}}
+      responses: {"201": {description: registrado}}
+  /users/{id}/block:
+    put:
+      description: Esconde publicações, comentários e mensagens da pessoa e impede conversa direta.
+      responses: {"204": {description: idempotente}}
+    delete: {responses: {"204": {description: idempotente}}}
+
+components:
+  securitySchemes:
+    bearer: {type: http, scheme: bearer}
+  requestBodies:
+    Register:
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [name, email, password, role, consentVersion, adult]
+            properties:
+              name: {type: string, minLength: 1, maxLength: 80}
+              occupation: {type: string, maxLength: 80}
+              email: {type: string, format: email, maxLength: 254}
+              password: {type: string, minLength: 8, maxLength: 128}
+              role: {enum: [family, professional]}
+              consentVersion: {type: string, description: versão dos termos aceitos, hoje "2026-12"}
+              adult: {const: true}
+    Refresh:
+      content: {application/json: {schema: {type: object, required: [refreshToken], properties: {refreshToken: {type: string}}}}}
+  responses:
+    Session:
+      description: ok
+      content: {application/json: {schema: {$ref: '#/components/schemas/Session'}}}
+  schemas:
+    Session:
+      type: object
+      required: [accessToken, refreshToken, expiresIn, user]
+      properties:
+        accessToken: {type: string}
+        refreshToken: {type: string}
+        expiresIn: {type: integer, description: segundos}
+        user: {$ref: '#/components/schemas/User'}
+    User:
+      type: object
+      required: [id, name, occupation, email, role, professionalStatus, notifications]
+      properties:
+        id: {type: string}
+        name: {type: string}
+        occupation: {type: string}
+        email: {type: string}
+        role: {enum: [family, professional]}
+        professionalStatus: {enum: [none, pending, verified]}
+        notifications: {type: boolean}
+    Author:
+      type: object
+      required: [id, name, occupation, verified]
+      properties:
+        id: {type: string}
+        name: {type: string}
+        occupation: {type: string}
+        verified: {type: boolean}
+    Post:
+      type: object
+      required: [id, author, title, body, createdAt, likeCount, commentCount, liked, saved]
+      properties:
+        id: {type: string}
+        author: {$ref: '#/components/schemas/Author'}
+        title: {type: string}
+        body: {type: string}
+        createdAt: {type: string, format: date-time}
+        likeCount: {type: integer}
+        commentCount: {type: integer}
+        liked: {type: boolean}
+        saved: {type: boolean}
+    Comment:
+      type: object
+      required: [id, author, text, createdAt]
+      properties:
+        id: {type: string}
+        author: {$ref: '#/components/schemas/Author'}
+        text: {type: string}
+        createdAt: {type: string, format: date-time}
+    Message:
+      type: object
+      required: [id, sender, text, createdAt, mine]
+      properties:
+        id: {type: string}
+        clientId: {type: string}
+        sender: {$ref: '#/components/schemas/Author'}
+        text: {type: string}
+        createdAt: {type: string, format: date-time}
+        mine: {type: boolean}
+    Chat:
+      type: object
+      required: [id, kind, name, joined, unreadCount]
+      properties:
+        id: {type: string}
+        kind: {enum: [group, direct]}
+        name: {type: string, description: em conversa direta, o nome da outra pessoa}
+        joined: {type: boolean}
+        unreadCount: {type: integer}
+        lastMessage: {$ref: '#/components/schemas/Message'}
+        professionalId: {type: string}
+    Place:
+      type: object
+      required: [id, name, type, description, address, lat, lng]
+      properties:
+        id: {type: string}
+        name: {type: string}
+        type: {enum: [ngo, clinic, school]}
+        description: {type: string}
+        address: {type: string}
+        phone: {type: string}
+        lat: {type: number}
+        lng: {type: number}
+    Professional:
+      type: object
+      required: [id, name, specialty, verified, products]
+      properties:
+        id: {type: string, description: id do usuário}
+        name: {type: string}
+        specialty: {type: string}
+        verified: {type: boolean}
+        products:
+          type: array
+          items:
+            type: object
+            required: [id, title, description, priceCents]
+            properties:
+              id: {type: string}
+              title: {type: string}
+              description: {type: string}
+              priceCents: {type: integer}
