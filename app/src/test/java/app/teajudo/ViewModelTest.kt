@@ -176,4 +176,9 @@ class ViewModelTest {
         assertEquals("13:05", shortTime("2026-12-14T13:05:00+00:00", ZoneOffset.UTC, now))
         assertEquals("13/12", shortTime("2026-12-13T13:05:00Z", ZoneOffset.UTC, now))
     }
+
+    @Test fun `empate de horario segue a ordem dos ids`() {
+        val t = "2026-12-15T00:00:00Z"
+        assertEquals(listOf("2", "9", "10"), listOf("10", "2", "9").sortedWith(app.teajudo.model.oldestFirst({ t }, { it })))
+    }
 }

@@ -30,6 +30,7 @@ import app.teajudo.model.Post
 import app.teajudo.model.ReportTarget
 import app.teajudo.model.Role
 import app.teajudo.model.instant
+import app.teajudo.model.oldestFirst
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
@@ -97,7 +98,7 @@ class DefaultAuthRepository(
 }
 
 class DefaultFeedRepository(private val net: Network, private val dao: CacheDao) : FeedRepository {
-    override val posts: Flow<List<Post>> = dao.flow<Post>(POST).map { list -> list.sortedByDescending { instant(it.createdAt) } }
+    override val posts: Flow<List<Post>> = dao.flow<Post>(POST).map { list -> list.sortedWith(oldestFirst<Post>({ it.createdAt }, { it.id }).reversed()) }
 
     private fun rows(posts: List<Post>) = posts.map { item(POST, it.id, it, author = it.author.id) }
 
@@ -158,7 +159,7 @@ class DefaultChatRepository(private val net: Network, private val dao: CacheDao)
     }
 
     override fun messages(chatId: String): Flow<List<Message>> =
-        dao.flow<Message>(MESSAGE, chatId).map { list -> list.sortedBy { instant(it.createdAt) } }
+        dao.flow<Message>(MESSAGE, chatId).map { list -> list.sortedWith(oldestFirst({ it.createdAt }, { it.id })) }
 
     private fun rows(chatId: String, messages: List<Message>) =
         messages.map { item(MESSAGE, it.id, it, parent = chatId, author = it.sender.id) }

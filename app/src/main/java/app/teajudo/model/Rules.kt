@@ -46,3 +46,7 @@ fun shortTime(iso: String, zone: ZoneId = ZoneId.systemDefault(), now: Instant =
     val pattern = if (time.toLocalDate() == now.atZone(zone).toLocalDate()) "HH:mm" else "dd/MM"
     return time.format(DateTimeFormatter.ofPattern(pattern))
 }
+
+/** Ordem cronológica; no empate de horário vale o id (numérico hoje: o mais curto é o menor). */
+fun <T> oldestFirst(createdAt: (T) -> String, id: (T) -> String): Comparator<T> =
+    compareBy<T> { instant(createdAt(it)) }.thenBy { id(it).length }.thenBy { id(it) }

@@ -163,10 +163,13 @@ private fun RealMap(places: List<Place>, modifier: Modifier, onPin: (Place) -> U
 
 private fun MapView.frame(places: List<Place>) {
     val points = places.map { GeoPoint(it.lat, it.lng) }
-    if (points.size == 1) {
-        controller.setZoom(15.0)
-        controller.setCenter(points.first())
-    } else zoomToBoundingBox(BoundingBox.fromGeoPoints(points), false, (48 * resources.displayMetrics.density).toInt())
+    val box = BoundingBox.fromGeoPoints(points)
+    val border = (48 * resources.displayMetrics.density).toInt()
+    // Mapa menor que as margens (paisagem, teclado aberto) faz o osmdroid calcular zoom inválido e travar o app.
+    if (points.size == 1 || minOf(width, height) <= 2 * border) {
+        controller.setZoom(if (points.size == 1) 15.0 else 13.0)
+        controller.setCenter(box.centerWithDateLine)
+    } else zoomToBoundingBox(box, false, border)
 }
 
 @Composable
