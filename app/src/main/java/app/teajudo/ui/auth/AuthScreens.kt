@@ -11,6 +11,12 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
@@ -74,16 +80,18 @@ import app.teajudo.ui.theme.ErrorRed
 
 /** Fundo azul das telas de entrada, com a engrenagem de configurações no canto. */
 @Composable
-internal fun BlueScreen(onSettings: (() -> Unit)?, content: @Composable () -> Unit) =
-    Box(Modifier.fillMaxSize().background(Blue).statusBarsPadding()) {
+internal fun BlueScreen(onSettings: (() -> Unit)?, center: Boolean = true, content: @Composable () -> Unit) =
+    // Inset horizontal: em paisagem a barra de navegação/recorte fica ao lado, não embaixo.
+    Box(Modifier.fillMaxSize().background(Blue).statusBarsPadding().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))) {
+        Column(
+            Modifier.fillMaxSize().navigationBarsPadding().imePadding().verticalScroll(rememberScrollState()).padding(24.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = if (center) Arrangement.Center else Arrangement.Top,
+        ) { content() }
+        // Depois do Column: o Column ocupa a tela toda e, por baixo, interceptava o toque.
         if (onSettings != null) IconButton(onSettings, Modifier.align(Alignment.TopEnd)) {
             Icon(Icons.Filled.Settings, "Configurações", tint = Color.White)
         }
-        Column(
-            Modifier.fillMaxSize().imePadding().verticalScroll(rememberScrollState()).padding(24.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center,
-        ) { content() }
     }
 
 @Composable
@@ -101,12 +109,13 @@ fun LandingScreen(onLogin: () -> Unit, onSignUp: () -> Unit, onSettings: () -> U
 }
 
 @Composable
-fun UserSelectionScreen(onPick: (Role) -> Unit, onSettings: () -> Unit) = BlueScreen(onSettings) {
+fun UserSelectionScreen(onPick: (Role) -> Unit, onBack: () -> Unit, onSettings: () -> Unit) = BlueScreen(onSettings) {
     Brand("Como você pretende\nusar o app?")
     Gap(24.dp)
     RoleCard("Sou pai/mãe/tutor", "Receba suporte e informações para apoiar seu filho", Icons.Filled.Face) { onPick(Role.FAMILY) }
     Gap(16.dp)
     RoleCard("Sou profissional", "Compartilhe conhecimento e conecte-se com famílias", Icons.Filled.Person) { onPick(Role.PROFESSIONAL) }
+    BackLink(onBack)
 }
 
 @Composable
@@ -205,13 +214,18 @@ fun SignUpScreen(vm: AuthViewModel, role: Role, onBack: () -> Unit, onSettings: 
             vm.register(name, occupation, email, password, role, consent, adult)
         }
     }
-    Brand("Cadastro")
+    Brand(if (role == Role.FAMILY) "Cadastro de família" else "Cadastro de profissional")
     Gap(16.dp)
     FormCard {
+        if (role == Role.PROFESSIONAL) {
+            Text("Depois de entrar, envie seu registro no conselho pelo perfil para poder publicar.", fontSize = 14.sp)
+            Gap(8.dp)
+        }
         Field("Nome", name, "Seu nome completo", nameError.takeIf { tried }, cap = KeyboardCapitalization.Words) { name = it }
         Field("Função", occupation, if (role == Role.FAMILY) "tutor, responsável..." else "psicólogo, pedagoga...", null, cap = KeyboardCapitalization.Sentences) { occupation = it }
         Field("Email", email, "exemplo@gmail.com", emailError.takeIf { tried }, type = KeyboardType.Email) { email = it }
         Field("Senha", password, "mínimo de 8 caracteres", passwordError.takeIf { tried }, password = true, last = true) { password = it }
+        Gap(8.dp)
         Check("Tenho 18 anos ou mais", adult, tried && !adult) { adult = it }
         Check("Aceito os termos de uso e o tratamento dos meus dados (versão 2026-12)", consent, tried && !consent) { consent = it }
         ErrorText(ui.error)

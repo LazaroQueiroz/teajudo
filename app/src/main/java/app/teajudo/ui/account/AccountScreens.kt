@@ -30,6 +30,13 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.ui.semantics.heading
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -53,7 +60,6 @@ import app.teajudo.model.Role
 import app.teajudo.ui.auth.BlueScreen
 import app.teajudo.ui.components.NavyButton
 import app.teajudo.ui.components.Avatar
-import app.teajudo.ui.components.BackLink
 import app.teajudo.ui.components.BlueHeader
 import app.teajudo.ui.components.Gap
 import app.teajudo.ui.components.Status
@@ -64,9 +70,14 @@ import app.teajudo.ui.theme.TextGray
 import app.teajudo.ui.theme.Yellow
 
 @Composable
-fun SettingsScreen(vm: AccountViewModel, onBack: () -> Unit) = BlueScreen(null) {
+fun SettingsScreen(vm: AccountViewModel, onBack: () -> Unit) = BlueScreen(null, center = false) {
     val ui by vm.state.collectAsStateWithLifecycle()
     var deleting by rememberSaveable { mutableStateOf(false) }
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        IconButton(onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Voltar", tint = Color.White) }
+        Text("Configurações", color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Bold, modifier = Modifier.semantics { heading() })
+    }
+    Gap(16.dp)
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text("Idioma: Português", color = Color.White, fontSize = 16.sp)
         ui.user?.let { user ->
@@ -77,7 +88,14 @@ fun SettingsScreen(vm: AccountViewModel, onBack: () -> Unit) = BlueScreen(null) 
             ) {
                 Text("Notificações", color = Color.White, fontSize = 16.sp, modifier = Modifier.weight(1f))
                 Text(if (user.notifications) "Ativadas" else "Desativadas", color = Color.White, fontSize = 14.sp, modifier = Modifier.padding(end = 8.dp))
-                Switch(user.notifications, null)
+                Switch(
+                    user.notifications, null,
+                    // Trilha branca ligada / contorno branco desligado: contrasta com o fundo azul nos dois estados.
+                    colors = SwitchDefaults.colors(
+                        checkedThumbColor = Blue, checkedTrackColor = Color.White, checkedBorderColor = Color.White,
+                        uncheckedThumbColor = Color.White, uncheckedTrackColor = Color.Transparent, uncheckedBorderColor = Color.White,
+                    ),
+                )
             }
             Column(
                 Modifier.fillMaxWidth().padding(top = 24.dp).background(Color.White, RoundedCornerShape(12.dp)).padding(16.dp),
@@ -93,8 +111,6 @@ fun SettingsScreen(vm: AccountViewModel, onBack: () -> Unit) = BlueScreen(null) 
         }
         if (!deleting) ui.error?.let { Text(it, color = Color.White, fontSize = 14.sp, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Assertive }) }
     }
-    Gap(48.dp)
-    BackLink(onBack)
     if (deleting) {
         var password by remember { mutableStateOf("") }
         var shown by remember { mutableStateOf(false) }
@@ -135,7 +151,7 @@ fun ProfileScreen(vm: AccountViewModel, modifier: Modifier, onBack: () -> Unit, 
     Column(modifier.verticalScroll(rememberScrollState())) {
         BlueHeader(onBack) { Avatar(user.name, 96.dp) }
         Column(Modifier.fillMaxWidth().padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(user.name, color = Blue, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+            Text(user.name, color = MaterialTheme.colorScheme.onSurface, fontSize = 20.sp, fontWeight = FontWeight.Bold)
             Text("${user.occupation.ifBlank { user.role.label }} · ${user.email}", color = TextGray, fontSize = 14.sp)
         }
         if (user.role == Role.PROFESSIONAL) ProfessionalRegistration(user.professionalStatus, ui.busy, vm::registerProfessional)
@@ -143,7 +159,7 @@ fun ProfileScreen(vm: AccountViewModel, modifier: Modifier, onBack: () -> Unit, 
         Status(ui.loading, ui.error, ui.groups.isEmpty(), "Você ainda não entrou em nenhum grupo.", vm::refresh)
         ui.groups.forEach { chat ->
             Row(
-                Modifier.fillMaxWidth().clickable { onOpenChat(chat.id) }.padding(16.dp, 12.dp),
+                Modifier.fillMaxWidth().clickable(role = SemanticsRole.Button) { onOpenChat(chat.id) }.padding(16.dp, 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Avatar(chat.name, 32.dp)

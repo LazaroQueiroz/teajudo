@@ -13,7 +13,10 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -24,6 +27,12 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.Surface
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.material3.TextButton
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -64,7 +73,7 @@ import app.teajudo.model.CENTER_LNG
 import app.teajudo.model.Place
 import app.teajudo.model.PlaceType
 import app.teajudo.model.distanceKm
-import app.teajudo.ui.components.Chip
+import app.teajudo.ui.components.plural
 import app.teajudo.ui.components.NavyButton
 import app.teajudo.ui.components.SearchField
 import app.teajudo.ui.components.Status
@@ -99,6 +108,13 @@ private fun PlaceType.singular() = when (this) {
 private fun Place.subtitle() = "%s · %s km do centro".format(type.singular(), "%.1f".format(Locale.forLanguageTag("pt-BR"), distanceKm))
 
 @Composable
+private fun PlaceChip(label: String, selected: Boolean, onClick: () -> Unit) = FilterChip(
+    selected, onClick, { Text(label, maxLines = 1) },
+    leadingIcon = if (selected) ({ Icon(Icons.Filled.Check, null, Modifier.size(18.dp)) }) else null,
+    colors = FilterChipDefaults.filterChipColors(selectedContainerColor = Navy, selectedLabelColor = Color.White, selectedLeadingIconColor = Color.White),
+)
+
+@Composable
 fun PlacesScreen(vm: PlacesViewModel, modifier: Modifier) {
     val ui by vm.state.collectAsStateWithLifecycle()
     var query by rememberSaveable { mutableStateOf("") }
@@ -110,34 +126,49 @@ fun PlacesScreen(vm: PlacesViewModel, modifier: Modifier) {
     LaunchedEffect(maxKm) { vm.onMaxKm(maxKm) }
     val places = ui.places
 
-    Column(modifier) {
-        SearchField(query, { query = it }, "Buscar locais de apoio")
-        Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Chip("Todos", type == null) { type = null }
-            PlaceType.entries.forEach { t -> Chip(t.label, type == t) { type = t } }
-        }
-        Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            listOf(2, 5).forEach { km -> Chip("Até $km km do centro", maxKm == km) { maxKm = if (maxKm == km) null else km } }
-        }
-        Text(
-            when (places.size) { 0 -> "Nenhum local"; 1 -> "1 local"; else -> "${places.size} locais" } +
-                " · distâncias a partir do centro de Campina Grande",
-            color = Blue, fontWeight = FontWeight.Bold, fontSize = 14.sp, modifier = Modifier.padding(16.dp, 4.dp),
-        )
-        Box(Modifier.fillMaxWidth().weight(1.3f)) {
+    // Paisagem: mapa ocupa a altura toda ao lado; nunca aninhar rolagem vertical com altura infinita no mapa (bug 1865d88).
+    val landscape = LocalConfiguration.current.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
+    val clear = { query = ""; type = null; maxKm = null }
+    val map = @Composable { m: Modifier ->
+        Box(m) {
             RealMap(places, Modifier.fillMaxSize()) { openId = it.id }
-            // Sobre o mapa, para erro e estado vazio não empurrarem o layout.
-            Column(Modifier.align(Alignment.TopCenter).fillMaxWidth().background(Color.White.copy(alpha = 0.92f))) {
-                Status(ui.loading, ui.error, false, "", vm::refresh)
-                if (places.isEmpty() && !ui.loading && ui.error == null) {
-                    Text("Nenhum local com esses filtros.", color = TextGray, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
-                    if (query.isNotEmpty() || type != null || maxKm != null) {
-                        TextButton({ query = ""; type = null; maxKm = null }, Modifier.padding(horizontal = 8.dp)) { Text("Limpar filtros") }
+            // Cartão opaco no rodapé do mapa: não mistura com rótulos nem cobre os pins do topo.
+            val empty = places.isEmpty() && !ui.loading && ui.error == null
+            if (ui.loading || ui.error != null || empty) Surface(
+                // Largura total menos margens, acima da atribuição do OSM: o texto tem espaço e o cartão fica baixo.
+                Modifier.align(Alignment.BottomCenter).padding(start = 8.dp, end = 8.dp, bottom = 36.dp),
+                shape = RoundedCornerShape(12.dp), color = Color.White, shadowElevation = 4.dp,
+            ) {
+                Row(Modifier.padding(start = 12.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    when {
+                        ui.error != null -> {
+                            Text(ui.error!!, color = ErrorRed, fontSize = 14.sp, modifier = Modifier.weight(1f).padding(vertical = 8.dp).semantics { liveRegion = LiveRegionMode.Assertive })
+                            TextButton(vm::refresh) { Text("Tentar de novo") }
+                        }
+                        ui.loading -> CircularProgressIndicator(Modifier.padding(12.dp).size(24.dp))
+                        else -> {
+                            Text("Nenhum local com esses filtros.", color = TextGray, fontSize = 14.sp, modifier = Modifier.weight(1f, fill = false).padding(vertical = 8.dp))
+                            if (query.isNotEmpty() || type != null || maxKm != null) TextButton(clear) { Text("Limpar") }
+                        }
                     }
                 }
             }
         }
-        LazyColumn(Modifier.weight(1f).padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    }
+    val controls = @Composable {
+        SearchField(query, { query = it }, "Buscar locais de apoio")
+        Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            PlaceChip("Todos", type == null) { type = null }
+            PlaceType.entries.forEach { t -> PlaceChip(t.label, type == t) { type = if (type == t) null else t } }
+            listOf(2, 5).forEach { km -> PlaceChip("Até $km km", maxKm == km) { maxKm = if (maxKm == km) null else km } }
+        }
+        Text(
+            if (places.isEmpty()) "Nenhum local" else "${plural(places.size, "local", "locais")} · do centro",
+            color = Blue, fontWeight = FontWeight.Bold, fontSize = 14.sp, modifier = Modifier.padding(16.dp, 4.dp),
+        )
+    }
+    val list = @Composable { m: Modifier ->
+        LazyColumn(m.padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             items(places, key = { it.id }) { place ->
                 Row(
                     Modifier.fillMaxWidth().background(Bubble, RoundedCornerShape(12.dp))
@@ -154,13 +185,24 @@ fun PlacesScreen(vm: PlacesViewModel, modifier: Modifier) {
             }
         }
     }
+    if (landscape) Row(modifier) {
+        map(Modifier.weight(1f).fillMaxHeight())
+        Column(Modifier.weight(1f)) {
+            controls()
+            list(Modifier.weight(1f))
+        }
+    } else Column(modifier) {
+        controls()
+        map(Modifier.fillMaxWidth().weight(1.3f))
+        list(Modifier.weight(1f))
+    }
     places.firstOrNull { it.id == openId }?.let { PlaceDialog(it) { openId = null } }
 }
 
 /** OpenStreetMap: não precisa de chave de API, mas precisa de internet para baixar o mapa. */
 @Composable
 private fun RealMap(places: List<Place>, modifier: Modifier, onPin: (Place) -> Unit) = Box(
-    modifier.clipToBounds().clearAndSetSemantics { contentDescription = "Mapa com ${places.size} locais. A lista está logo abaixo." },
+    modifier.clipToBounds().clearAndSetSemantics { contentDescription = "Mapa com ${plural(places.size, "local", "locais")}." },
 ) {
     // Só reenquadra quando o resultado muda, para não desfazer o arraste do usuário.
     var framed by remember { mutableStateOf<List<String>?>(null) }
@@ -228,8 +270,8 @@ private fun PlaceDialog(place: Place, onDismiss: () -> Unit) {
         title = {
             Column {
                 Text(place.name, color = Blue, fontWeight = FontWeight.Bold)
-                Text(place.subtitle(), fontSize = 14.sp, color = TextGray)
-                Text(place.address, fontSize = 14.sp, color = TextGray)
+                Text(place.subtitle(), fontSize = 14.sp, lineHeight = 20.sp, color = TextGray)
+                Text(place.address, fontSize = 14.sp, lineHeight = 20.sp, color = TextGray)
             }
         },
         text = { Text(place.description) },

@@ -75,6 +75,10 @@ import app.teajudo.ui.components.ModerationViewModel
 import app.teajudo.ui.components.MoreMenu
 import app.teajudo.ui.components.NavyButton
 import app.teajudo.ui.components.SearchField
+import app.teajudo.ui.components.plural
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.foundation.layout.PaddingValues
 import app.teajudo.ui.components.Status
 import app.teajudo.ui.theme.Blue
 import app.teajudo.ui.theme.Bubble
@@ -145,7 +149,7 @@ private fun ChatRow(chat: Chat, onJoin: () -> Unit, onClick: () -> Unit) = Row(
         if (last != null) Text(shortTime(last.createdAt), fontSize = 12.sp, color = TextGray)
         if (chat.unreadCount > 0) Box(
             Modifier.background(TealDark, CircleShape).padding(horizontal = 7.dp, vertical = 1.dp)
-                .semantics { contentDescription = "${chat.unreadCount} não lidas" },
+                .semantics { contentDescription = plural(chat.unreadCount, "não lida", "não lidas") },
         ) {
             Text("${chat.unreadCount}", color = Color.White, fontSize = 12.sp)
         }
@@ -159,6 +163,7 @@ fun ChatScreen(vm: ChatViewModel, moderation: ModerationViewModel, modifier: Mod
     val direct = chat?.kind == ChatKind.DIRECT
     val member = chat?.joined != false
     var text by rememberSaveable { mutableStateOf("") }
+    val landscape = LocalConfiguration.current.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
     val list = rememberLazyListState()
     LifecycleResumeEffect(vm) { vm.refresh(); onPauseOrDispose { } }
     var seen by remember { mutableStateOf<String?>(null) }
@@ -180,14 +185,14 @@ fun ChatScreen(vm: ChatViewModel, moderation: ModerationViewModel, modifier: Mod
         Row(
             Modifier.fillMaxWidth()
                 .clickable(enabled = chat?.professionalId != null, onClickLabel = "Ver perfil", role = Role.Button) { chat?.professionalId?.let(onProfile) }
-                .padding(8.dp),
+                .padding(horizontal = 8.dp, vertical = if (landscape) 0.dp else 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             IconButton(onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Voltar", tint = Blue) }
             val name = chat?.name.orEmpty()
             Avatar(name)
             Text(
-                name, color = Navy, fontWeight = FontWeight.Bold, fontSize = 18.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                name, color = Navy, fontWeight = FontWeight.Bold, fontSize = 18.sp, maxLines = if (landscape) 1 else 2, overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f).padding(start = 10.dp),
             )
             Box {
@@ -204,16 +209,16 @@ fun ChatScreen(vm: ChatViewModel, moderation: ModerationViewModel, modifier: Mod
             onDismissRequest = { confirmLeave = false },
             title = { Text("Sair do grupo?") },
             text = { Text("Você deixa de ver e enviar mensagens neste grupo. Pode entrar de novo depois.") },
-            confirmButton = { TextButton({ confirmLeave = false; vm.leave(onBack) }) { Text("Sair") } },
+            confirmButton = { TextButton({ confirmLeave = false; vm.leave(onBack) }) { Text("Sair", color = ErrorRed) } },
             dismissButton = { TextButton({ confirmLeave = false }) { Text("Cancelar") } },
         )
-        HorizontalDivider()
+        if (!landscape) HorizontalDivider()
         Status(ui.loading, ui.error, member && ui.messages.isEmpty(), "Nenhuma mensagem ainda.", vm::refresh)
         if (!member) Column(Modifier.weight(1f).fillMaxWidth().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Text("Entre no grupo para ver e enviar mensagens.", color = TextGray)
             NavyButton("Entrar no grupo", onClick = vm::join)
         } else {
-            LazyColumn(Modifier.weight(1f).padding(horizontal = 12.dp), state = list, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            LazyColumn(Modifier.weight(1f).padding(horizontal = 12.dp), state = list, contentPadding = PaddingValues(vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (ui.older != null) item { TextButton(vm::loadOlder, Modifier.fillMaxWidth()) { Text("Carregar anteriores") } }
                 itemsIndexed(ui.messages, key = { _, m -> m.id }) { i, msg ->
                     val next = ui.messages.getOrNull(i + 1)
@@ -229,7 +234,9 @@ fun ChatScreen(vm: ChatViewModel, moderation: ModerationViewModel, modifier: Mod
                             Column(
                                 Modifier.widthIn(max = this@BoxWithConstraints.maxWidth * 0.8f)
                                     .background(if (msg.mine) MyBubble else Bubble, RoundedCornerShape(12.dp)).padding(10.dp)
-                                    .semantics(mergeDescendants = true) { },
+                                    .clearAndSetSemantics {
+                                        contentDescription = (if (msg.mine) "Você" else msg.sender.name) + ": ${msg.text}, ${shortTime(msg.createdAt)}"
+                                    },
                             ) {
                                 if (!msg.mine && !direct) Text(msg.sender.name, color = Navy, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                                 Text(msg.text, fontSize = 16.sp)
@@ -246,11 +253,11 @@ fun ChatScreen(vm: ChatViewModel, moderation: ModerationViewModel, modifier: Mod
                     TextButton({ vm.send(text) { text = "" } }) { Text("Tentar de novo") }
                 }
             }
-            Row(Modifier.padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.padding(horizontal = 8.dp, vertical = if (landscape) 2.dp else 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 val canSend = text.isNotBlank() && !ui.sending
                 OutlinedTextField(
                     text, { text = it.take(2000) }, Modifier.weight(1f),
-                    placeholder = { Text("Digite uma mensagem...") }, shape = RoundedCornerShape(24.dp), maxLines = 4,
+                    placeholder = { Text("Digite uma mensagem...") }, shape = RoundedCornerShape(24.dp), maxLines = if (landscape) 1 else 4,
                     keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Send),
                     keyboardActions = KeyboardActions(onSend = { if (canSend) vm.send(text) { text = "" } }),
                 )

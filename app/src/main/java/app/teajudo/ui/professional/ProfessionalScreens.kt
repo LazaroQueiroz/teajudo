@@ -20,6 +20,9 @@ import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Email
 import androidx.compose.material3.Card
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.ui.semantics.disabled
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -65,7 +68,7 @@ fun ProfessionalScreen(
             }
             Text(pro.specialty)
             Row(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(32.dp)) {
-                RoundAction(Icons.Filled.Email, if (ui.opening) "Abrindo..." else "Mensagem", primary = true, enabled = !ui.opening) { vm.message(onMessage) }
+                RoundAction(Icons.Filled.Email, "Mensagem", primary = true, enabled = !ui.opening, busy = ui.opening) { vm.message(onMessage) }
                 RoundAction(Icons.AutoMirrored.Filled.List, "Publicações", primary = false, onClick = onPosts)
             }
         }
@@ -90,16 +93,21 @@ fun ProfessionalScreen(
 }
 
 @Composable
-private fun RoundAction(icon: ImageVector, label: String, primary: Boolean, enabled: Boolean = true, onClick: () -> Unit) =
+private fun RoundAction(icon: ImageVector, label: String, primary: Boolean, enabled: Boolean = true, busy: Boolean = false, onClick: () -> Unit) =
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         modifier = Modifier.defaultMinSize(64.dp, 48.dp)
             .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
-            .semantics(mergeDescendants = true) {}.padding(4.dp),
+            .semantics(mergeDescendants = true) {
+                if (busy) stateDescription = "Abrindo conversa"
+                if (!enabled) disabled()
+            }.padding(4.dp),
     ) {
         val bg = if (primary) Navy else Color.White
         Box(Modifier.size(48.dp).background(bg, RoundedCornerShape(24.dp)).border(2.dp, Navy, RoundedCornerShape(24.dp)), contentAlignment = Alignment.Center) {
-            Icon(icon, null, tint = if (primary) Color.White else Navy)
+            // O texto não muda, para o botão não alargar e deslocar o vizinho.
+            if (busy) CircularProgressIndicator(Modifier.size(24.dp), color = Color.White, strokeWidth = 2.dp)
+            else Icon(icon, null, tint = if (primary) Color.White else Navy)
         }
         Text(label, fontSize = 14.sp)
     }

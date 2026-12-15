@@ -72,6 +72,7 @@ import app.teajudo.ui.professional.ProductScreen
 import app.teajudo.ui.professional.ProfessionalScreen
 import app.teajudo.ui.professional.ProfessionalViewModel
 import app.teajudo.ui.theme.Blue
+import app.teajudo.ui.theme.ErrorRed
 import kotlinx.coroutines.launch
 
 /** Sessão para a navegação: quem está logado e como sair. */
@@ -138,7 +139,7 @@ fun AppNav(app: AppContainer) {
         Box(Modifier.fillMaxSize()) {
             NavHost(nav, startDestination = start) {
                 composable("landing") { LandingScreen({ go("login") }, { go("selecao") }, { go("config") }) }
-                composable("selecao") { UserSelectionScreen({ go("cadastro/${it.name}") }, { go("config") }) }
+                composable("selecao") { UserSelectionScreen({ go("cadastro/${it.name}") }, back) { go("config") } }
                 composable("cadastro/{role}") {
                     val role = Role.entries.firstOrNull { r -> r.name == it.arguments?.getString("role") }
                     if (role == null) LaunchedEffect(Unit) { nav.popBackStack() }
@@ -219,7 +220,8 @@ private fun Menu(close: () -> Unit, go: (String) -> Unit, logout: () -> Unit) {
     if (confirmLogout) AlertDialog(
         onDismissRequest = { confirmLogout = false },
         title = { Text("Sair da conta?") },
-        confirmButton = { TextButton({ confirmLogout = false; close(); logout() }) { Text("Sair") } },
+        text = { Text("Você precisará entrar de novo com seu e-mail e senha.") },
+        confirmButton = { TextButton({ confirmLogout = false; close(); logout() }) { Text("Sair", color = ErrorRed) } },
         dismissButton = { TextButton({ confirmLogout = false }) { Text("Cancelar") } },
     )
     ModalDrawerSheet(drawerContainerColor = Blue) {

@@ -15,6 +15,13 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import app.teajudo.ui.theme.Yellow
 
 import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -56,6 +63,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -105,7 +113,7 @@ fun AppFrame(
 ) = Scaffold(
     topBar = {
         Row(
-            Modifier.fillMaxWidth().background(Blue).statusBarsPadding().padding(bottom = 4.dp, end = 12.dp),
+            Modifier.fillMaxWidth().background(Blue).statusBarsPadding().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)).padding(bottom = 4.dp, end = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             IconButton(onClick = onMenu) { Icon(Icons.Filled.Menu, "Abrir menu", tint = Color.White) }
@@ -122,7 +130,7 @@ fun AppFrame(
                         selected = tab == current,
                         onClick = { onTab(tab) },
                         icon = { Icon(tab.icon, null) },
-                        label = { Text(tab.label) },
+                        label = { Text(tab.label, fontSize = 11.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center) },
                         colors = NavigationBarItemDefaults.colors(
                             selectedIconColor = Blue, indicatorColor = Color.White,
                             unselectedIconColor = Color.White,
@@ -148,7 +156,8 @@ fun SearchField(value: String, onChange: (String) -> Unit, hint: String) = Outli
 @Composable
 fun Chip(label: String, selected: Boolean, onClick: () -> Unit) = FilterChip(
     selected, onClick, { Text(label) },
-    colors = FilterChipDefaults.filterChipColors(selectedContainerColor = Navy, selectedLabelColor = Color.White),
+    leadingIcon = if (selected) ({ Icon(Icons.Filled.Check, null, Modifier.size(FilterChipDefaults.IconSize)) }) else null, // não depender só da cor
+    colors = FilterChipDefaults.filterChipColors(selectedContainerColor = Navy, selectedLabelColor = Color.White, selectedLeadingIconColor = Color.White),
 )
 
 /** Avatar com as iniciais; a cor vem do nome, para cada pessoa ter sempre a mesma. */
@@ -159,7 +168,7 @@ fun Avatar(name: String, size: Dp = 40.dp) {
     Box(
         Modifier.size(size).background(colors[Math.floorMod(name.hashCode(), colors.size)], CircleShape),
         contentAlignment = Alignment.Center,
-    ) { Text(initials, color = Color.White, fontWeight = FontWeight.Bold, fontSize = (size.value * 0.38f).sp) }
+    ) { Text(initials, color = Color.White, fontWeight = FontWeight.Bold, fontSize = with(LocalDensity.current) { (size * 0.38f).toSp() }) } // toSp: não cresce com a fonte do sistema, senão estoura o círculo
 }
 
 @Composable
@@ -191,9 +200,8 @@ fun Gap(h: Dp) = Spacer(Modifier.height(h).width(h))
 fun brl(cents: Int): String = "R$ %.2f".format(java.util.Locale.forLanguageTag("pt-BR"), cents / 100.0)
 
 @Composable
-fun BlueHeader(onBack: () -> Unit, content: @Composable () -> Unit) = Column(horizontalAlignment = Alignment.CenterHorizontally) {
-    Box(Modifier.fillMaxWidth().height(96.dp).background(Blue)) {
-        IconButton(onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Voltar", tint = Color.White) }
+fun BlueHeader(onBack: () -> Unit, content: @Composable () -> Unit) =
+    Column(Modifier.fillMaxWidth().background(Blue), horizontalAlignment = Alignment.CenterHorizontally) {
+        IconButton(onBack, Modifier.align(Alignment.Start)) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Voltar", tint = Color.White) }
+        Box(Modifier.padding(bottom = 16.dp)) { content() }
     }
-    content()
-}
