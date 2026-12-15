@@ -21,7 +21,34 @@ jobs:
         run: ./gradlew lintDebug
       - name: APK de debug
         run: ./gradlew assembleDebug
+      - name: Release com R8 (URL fictícia)
+        run: ./gradlew assembleRelease -Pteajudo.releaseApiUrl=https://api.example.invalid/v1/
       - uses: actions/upload-artifact@v4
         with:
           name: teajudo-debug-apk
           path: app/build/outputs/apk/debug/app-debug.apk
+
+  server:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: server
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - name: Dependências
+        run: pip install --require-hashes --only-binary=:all: -r requirements.txt && pip install -r requirements-dev.txt
+      - name: Lint
+        run: ruff check . && ruff format --check .
+      - name: Migrações num banco vazio e testes
+        run: ./test.sh
+      - name: Imagem e pilha completa
+        env:
+          POSTGRES_PASSWORD: ci_super
+          DB_OWNER_PASSWORD: ci_owner
+          DB_APP_PASSWORD: ci_app
+        run: |
+          docker compose up -d --build --wait db api
+          curl -fsS http://127.0.0.1:8001/health

@@ -6,54 +6,67 @@ e escolas próximas, perfis de profissionais com marketplace e planos de assinat
 
 O projeto foi selecionado para a semana imersiva da 13ª edição do
 [Campus Mobile](https://www.institutoclaro.org.br/nossas-novidades/conheca-os-projetos-selecionados-para-a-13a-edicao-do-campus-mobile/)
-(Instituto Claro, fev/2025), na categoria Saúde. Este repositório implementa, em Kotlin, o protótipo
-de alta fidelidade desenhado no Figma para o concurso.
+(Instituto Claro, fev/2025), na categoria Saúde. Este repositório tem o app Android (Kotlin), baseado no
+protótipo do Figma feito para o concurso, e a API que o atende.
 
-## Telas
+## O que o app faz
 
-Todas as 21 telas do protótipo estão implementadas e navegáveis:
-
-| Fluxo | Telas |
+| Fluxo | Funções |
 | --- | --- |
-| Entrada | Landing, escolha de perfil (família ou profissional), cadastro, login, configurações |
-| Início | Feed com busca, publicação aberta com comentários, curtir, salvar e compartilhar |
-| Comunidades | Lista com filtro Todos/Específicos, chat em grupo, chat com profissional |
-| Rede de apoio | Mapa do OpenStreetMap com marcadores, filtros por tipo e distância, detalhe com Contato (discador) e Rotas (app de mapas) |
-| Conta | Menu lateral, perfil do usuário, perfil do profissional, marketplace, detalhe de produto, planos |
+| Entrada | Cadastro com aceite e 18+, login, sessão que continua ao reabrir |
+| Início | Feed com busca, publicação com comentários, curtir, salvar, compartilhar; profissional verificado publica |
+| Comunidades | Entrar e sair de grupos, conversa com profissional, denunciar e bloquear |
+| Rede de apoio | Mapa do OpenStreetMap, filtros, Contato e Rotas |
+| Conta | Salvos, registro profissional, excluir conta; Premium aparece como "em breve" |
 
 ## Arquitetura
 
 ```
-app/src/main/java/app/teajudo/
-├── MainActivity.kt      navegação (Navigation Compose) e menu lateral
-├── data/
-│   ├── Models.kt        entidades: usuário, post, chat, local, profissional, produto
-│   ├── TeaRepository.kt regras: cadastro/login, busca, filtros, envio de mensagem, assinatura
-│   └── Seed.kt          conteúdo de demonstração (fictício)
-└── ui/                  telas em Jetpack Compose + componentes visuais do Figma
+contract/openapi.yaml   contrato da API: fonte da verdade para app e servidor
+app/   Android, um módulo
+  model/                entidades
+  data/                 repositórios (interface + implementação)
+    remote/             Retrofit, renovação de token, erros
+    local/              cache Room, apagado no logout
+    auth/               tokens cifrados com o Android Keystore
+  ui/<área>/            Compose + ViewModel com StateFlow
+server/  FastAPI + PostgreSQL, migrações, papéis de banco, CLI de moderação
 ```
 
-As telas leem o estado do `TeaRepository`, que usa estado observável do Compose. As regras ficam
-no repositório, sem dependência de Android, e são cobertas por testes unitários em JUnit
-(`app/src/test`).
+Telas falam só com ViewModels, e ViewModels só com interfaces de repositório. As regras de permissão
+ficam no servidor, porque o app não é confiável. Detalhes do servidor em [`server/README.md`](server/README.md).
 
 ## Como rodar
 
-Requisitos: JDK 17 e Android SDK 35.
+Requisitos: JDK 17, Android SDK 36 e Docker.
 
 ```sh
-./gradlew testDebugUnitTest   # testes
-./gradlew installDebug        # instala no celular conectado via USB
+# 1. servidor (veja server/README.md: senhas no .env, APP_ENV=development para os dados de demonstração)
+cd server && docker compose up -d --build --wait db api
+docker compose exec api python -m teajudo.admin seed-demo
+cd ..
+
+# 2. app no celular conectado por USB
+adb reverse tcp:8001 tcp:8001
+./gradlew installDebug
+
+# testes do app
+./gradlew testDebugUnitTest
 ```
 
-Conta de demonstração: `demo@teajudo.app` / `teajudo123`. Também dá para criar uma conta nova.
-O CI (GitHub Actions) roda testes e lint e publica o APK de debug como artefato a cada push.
+Conta de demonstração (só com `seed-demo`): `demo@teajudo.app` / `teajudo123`.
 
-## Limitações conhecidas
+Release: `./gradlew assembleRelease -Pteajudo.releaseApiUrl=https://SEU_DOMINIO/v1/`, com a chave definida em
+`teajudo.keystore`, `teajudo.keystorePassword`, `teajudo.keyAlias` e `teajudo.keyPassword`
+(sem elas, o APK sai assinado com a chave de debug e não serve para a loja).
 
-- Os dados do app ficam em memória: nada persiste ao fechar, e os chats não chegam a outras pessoas.
-  Há um protótipo de API em [`server/`](server/README.md), que o app ainda não consome.
-- Pagamentos (plano Premium e marketplace) são simulados; nenhuma cobrança é feita.
-- O mapa precisa de internet; as distâncias são medidas do centro de Campina Grande, não do GPS.
-- Pessoas e conversas de demonstração são fictícias. Os locais de apoio são instituições reais, com dados de fontes
-  públicas (dez/2026) que precisam ser confirmados.
+O CI roda em pull requests e em pushes para a `main`: testes, lint e APKs do app; lint, testes e imagem do servidor.
+
+## O que falta para lançar
+
+- Termos de uso e política de privacidade, base legal (LGPD, arts. 11 e 14) e encarregado.
+- Domínio, hospedagem com TLS, backup agendado fora do servidor e chave de assinatura.
+- Moderadores com prazo de resposta e conferência de registros profissionais.
+- Sem notificações push, verificação de e-mail, troca de senha, pagamentos nem tempo real no chat.
+- O mapa usa a biblioteca osmdroid, hoje arquivada, e os servidores públicos do OpenStreetMap; trocar antes de crescer.
+- Os locais de apoio são instituições reais, com dados de fontes públicas (dez/2026) a confirmar.

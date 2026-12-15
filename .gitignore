@@ -8,3 +8,13 @@ captures/
 
 # segredos do servidor
 server/.env
+server/.venv/
+server/backups/
+__pycache__/
+.pytest_cache/
+.ruff_cache/
+*.dump.age
+
+# chaves de assinatura do app
+*.jks
+*.keystore
