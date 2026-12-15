@@ -49,6 +49,28 @@ class TeaRepositoryTest {
         assertEquals(repo.posts.size, repo.searchPosts("").size)
     }
 
+    @Test fun `busca ignora acentos e filtra a cada letra`() {
+        assertEquals(listOf(4), repo.searchPosts("diagnostico").map { it.id })
+        assertTrue(repo.searchPosts("cri").size >= repo.searchPosts("crises").size)
+        assertTrue(repo.searchPosts("xyz").isEmpty())
+        assertEquals("cao", fold("Ção"))
+        assertEquals("quem bate no título vem primeiro", 3, repo.searchPosts("crises").first().id)
+    }
+
+    @Test fun `comentar acrescenta ao post e ignora texto em branco`() {
+        repo.login("demo@teajudo.app", "teajudo123")
+        assertFalse(repo.comment(1, "  "))
+        assertFalse(repo.comment(999, "oi"))
+        assertTrue(repo.comment(1, " Muito bom "))
+        assertEquals(Comment("Matheus Andrade", "Muito bom"), repo.post(1)!!.comments.last())
+    }
+
+    @Test fun `filtro de distancia e busca por endereco na rede de apoio`() {
+        val perto = repo.searchPlaces(null, "", maxKm = 2)
+        assertTrue(perto.isNotEmpty() && perto.size < repo.places.size && perto.all { it.distanceKm <= 2 })
+        assertEquals(listOf("Casa da Lili"), repo.searchPlaces(null, "jose de alencar").map { it.name })
+    }
+
     @Test fun `filtro especificos mostra so conversas com profissionais`() {
         val esp = repo.searchChats("", especificos = true)
         assertTrue(esp.isNotEmpty() && esp.all { it.especifico })
@@ -77,7 +99,7 @@ class TeaRepositoryTest {
         assertTrue(clinicas.all { it.type == PlaceType.CLINICA })
         assertEquals(clinicas.sortedBy { it.distanceKm }, clinicas)
         assertEquals(repo.places.size, repo.searchPlaces(null, "").size)
-        assertEquals(listOf("Casa Girassol"), repo.searchPlaces(null, "girassol").map { it.name })
+        assertEquals(listOf("ACPA"), repo.searchPlaces(null, "acpa").map { it.name })
     }
 
     @Test fun `assinar premium so funciona com alguem logado`() {

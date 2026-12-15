@@ -1,20 +1,19 @@
 package app.teajudo.ui
 
+import org.osmdroid.util.BoundingBox
+import androidx.compose.runtime.remember
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.net.Uri
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -24,7 +23,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -33,17 +31,27 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Offset
+import androidx.compose.foundation.layout.Box
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import app.teajudo.R
+import app.teajudo.data.CENTER_LAT
+import app.teajudo.data.CENTER_LNG
 import app.teajudo.data.Place
 import app.teajudo.data.PlaceType
 import app.teajudo.data.TeaRepository
+import org.osmdroid.config.Configuration
+import org.osmdroid.tileprovider.tilesource.TileSourceFactory
+import org.osmdroid.util.GeoPoint
+import org.osmdroid.views.CustomZoomButtonsController
+import org.osmdroid.views.MapView
+import org.osmdroid.views.overlay.Marker
 
 private fun PlaceType.color() = when (this) {
     PlaceType.ONG -> Color(0xFFF5B301)
@@ -56,17 +64,24 @@ fun RedeScreen(repo: TeaRepository, modifier: Modifier) {
     var query by rememberSaveable { mutableStateOf("") }
     var type by rememberSaveable { mutableStateOf<PlaceType?>(null) }
     var openId by rememberSaveable { mutableStateOf<Int?>(null) }
-    val places = repo.searchPlaces(type, query)
+    var maxKm by rememberSaveable { mutableStateOf<Int?>(null) }
+    val places = repo.searchPlaces(type, query, maxKm)
 
     Column(modifier) {
-        SearchField(query, { query = it }, "Pesquise onde encontrar assistência...")
+        SearchField(query, { query = it }, "Buscar locais de apoio")
         Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Chip("Todos", type == null) { type = null }
             PlaceType.entries.forEach { t -> Chip(t.label, type == t) { type = t } }
         }
-        Text("Rede de Apoio", color = Blue, fontWeight = FontWeight.Bold, fontSize = 20.sp, modifier = Modifier.padding(16.dp, 8.dp))
-        IllustratedMap(places, Modifier.fillMaxWidth().height(220.dp)) { openId = it.id }
-        LazyColumn(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            listOf(2, 5).forEach { km -> Chip("Até $km km", maxKm == km) { maxKm = if (maxKm == km) null else km } }
+        }
+        Text(
+            when (places.size) { 0 -> "Nenhum local com esses filtros"; 1 -> "1 local"; else -> "${places.size} locais" },
+            color = Blue, fontWeight = FontWeight.Bold, modifier = Modifier.padding(16.dp, 4.dp),
+        )
+        RealMap(places, Modifier.fillMaxWidth().weight(1.3f)) { openId = it.id }
+        LazyColumn(Modifier.weight(1f).padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             items(places, key = { it.id }) { place ->
                 Row(
                     Modifier.fillMaxWidth().background(Bubble, RoundedCornerShape(12.dp)).clickable { openId = place.id }.padding(10.dp),
@@ -75,7 +90,7 @@ fun RedeScreen(repo: TeaRepository, modifier: Modifier) {
                     Icon(Icons.Filled.LocationOn, place.type.label, tint = place.type.color())
                     Column(Modifier.padding(start = 8.dp)) {
                         Text(place.name, color = Navy, fontWeight = FontWeight.Bold)
-                        Text("%.1f Km".format(place.distanceKm), fontSize = 12.sp, color = Color.Gray)
+                        Text("%.1f Km".format(place.distanceKm), fontSize = 12.sp, color = TextGray)
                     }
                 }
             }
@@ -84,29 +99,58 @@ fun RedeScreen(repo: TeaRepository, modifier: Modifier) {
     repo.places.firstOrNull { it.id == openId }?.let { PlaceDialog(it) { openId = null } }
 }
 
-/** Mapa desenhado (sem chave de API): fundo verde, duas vias e um marcador por local. */
+/** OpenStreetMap: não precisa de chave de API, mas precisa de internet para baixar o mapa. */
 @Composable
-private fun IllustratedMap(places: List<Place>, modifier: Modifier, onPin: (Place) -> Unit) =
-    BoxWithConstraints(modifier.background(Color(0xFF3E6B3A))) {
-        Canvas(Modifier.fillMaxSize()) {
-            val road = Color(0xFFC9A66B)
-            drawPath(Path().apply {
-                moveTo(0f, size.height * 0.7f)
-                cubicTo(size.width * 0.3f, size.height * 0.5f, size.width * 0.6f, size.height * 0.9f, size.width, size.height * 0.4f)
-            }, road, style = Stroke(10f))
-            drawPath(Path().apply {
-                moveTo(size.width * 0.45f, 0f)
-                cubicTo(size.width * 0.5f, size.height * 0.4f, size.width * 0.35f, size.height * 0.6f, size.width * 0.55f, size.height)
-            }, road, style = Stroke(8f))
-            drawCircle(Color(0xFF2F5530), size.minDimension * 0.12f, Offset(size.width * 0.8f, size.height * 0.2f))
-        }
-        places.forEach { p ->
-            IconButton(
-                { onPin(p) },
-                Modifier.offset(maxWidth * p.x - 24.dp, maxHeight * p.y - 24.dp),
-            ) { Icon(Icons.Filled.LocationOn, p.name, tint = p.type.color(), modifier = Modifier.height(36.dp)) }
-        }
-    }
+private fun RealMap(places: List<Place>, modifier: Modifier, onPin: (Place) -> Unit) = Box(modifier.clipToBounds()) {
+    // Só reenquadra quando o resultado muda, para não desfazer o arraste do usuário.
+    var framed by remember { mutableStateOf<List<Int>?>(null) }
+    AndroidView(
+        modifier = Modifier.fillMaxSize(),
+        factory = { context ->
+            Configuration.getInstance().userAgentValue = context.packageName
+            MapView(context).apply {
+                setTileSource(TileSourceFactory.MAPNIK)
+                setMultiTouchControls(true)
+                zoomController.setVisibility(CustomZoomButtonsController.Visibility.NEVER)
+                isTilesScaledToDpi = true
+                controller.setZoom(13.0)
+                controller.setCenter(GeoPoint(CENTER_LAT, CENTER_LNG))
+            }
+        },
+        update = { map ->
+            map.overlays.clear()
+            places.forEach { place ->
+                map.overlays += Marker(map).apply {
+                    position = GeoPoint(place.lat, place.lng)
+                    title = place.name
+                    icon = map.context.getDrawable(R.drawable.ic_pin)!!.mutate().apply { setTint(place.type.color().toArgb()) }
+                    setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_BOTTOM)
+                    setOnMarkerClickListener { _, _ -> onPin(place); true }
+                }
+            }
+            val ids = places.map { it.id }
+            if (ids != framed && places.isNotEmpty()) {
+                framed = ids
+                map.addOnFirstLayoutListener { _, _, _, _, _ -> map.frame(places) }
+                if (map.isLayoutOccurred) map.frame(places)
+            }
+            map.invalidate()
+        },
+        onRelease = { it.onDetach() },
+    )
+    Text(
+        "© OpenStreetMap", fontSize = 10.sp, color = Color.Black,
+        modifier = Modifier.align(Alignment.BottomEnd).background(Color.White.copy(alpha = 0.8f)).padding(horizontal = 4.dp),
+    )
+}
+
+private fun MapView.frame(places: List<Place>) {
+    val points = places.map { GeoPoint(it.lat, it.lng) }
+    if (points.size == 1) {
+        controller.setZoom(15.0)
+        controller.setCenter(points.first())
+    } else zoomToBoundingBox(BoundingBox.fromGeoPoints(points), false, (48 * resources.displayMetrics.density).toInt())
+}
 
 @Composable
 private fun PlaceDialog(place: Place, onDismiss: () -> Unit) {
@@ -117,17 +161,19 @@ private fun PlaceDialog(place: Place, onDismiss: () -> Unit) {
         title = {
             Column {
                 Text(place.name, color = Blue, fontWeight = FontWeight.Bold)
-                Text("%.1f Km · %s".format(place.distanceKm, place.type.label), fontSize = 12.sp, color = Color.Gray)
-                Stars(place.rating)
+                Text("%.1f Km · %s".format(place.distanceKm, place.type.label), fontSize = 12.sp, color = TextGray)
+                Text(place.address, fontSize = 12.sp, color = TextGray)
             }
         },
         text = { Text(place.description) },
         confirmButton = {
             NavyButton("Rotas") {
-                val label = Uri.encode(place.name)
-                open(Intent(Intent.ACTION_VIEW, Uri.parse("geo:0,0?q=${place.lat},${place.lng}($label)")))
+                val destination = Uri.encode("${place.address}, Campina Grande - PB")
+                open(Intent(Intent.ACTION_VIEW, Uri.parse("geo:${place.lat},${place.lng}?q=$destination")))
             }
         },
-        dismissButton = { NavyButton("Contato") { open(Intent(Intent.ACTION_DIAL, Uri.parse("tel:${place.phone}"))) } },
+        dismissButton = place.phone?.let { phone ->
+            { NavyButton("Contato") { open(Intent(Intent.ACTION_DIAL, Uri.parse("tel:$phone"))) } }
+        },
     )
 }

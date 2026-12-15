@@ -1,5 +1,6 @@
 package app.teajudo.ui
 
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -53,6 +54,7 @@ val Navy = Color(0xFF0A2F6B)
 val Yellow = Color(0xFFFFD21F)
 val Red = Color(0xFFE53935)
 val Teal = Color(0xFF2EB67D)
+val TextGray = Color(0xFF5F6368) // 4,5:1 ou mais no branco e nos balões
 val Bubble = Color(0xFFEDEFF3)
 val MyBubble = Color(0xFFD6E8FF)
 
@@ -123,17 +125,19 @@ fun AppFrame(
                     NavigationBarItem(
                         selected = tab == current,
                         onClick = { onTab(tab) },
-                        icon = { Icon(tab.icon, tab.label) },
+                        icon = { Icon(tab.icon, null) },
+                        label = { Text(tab.label) },
                         colors = NavigationBarItemDefaults.colors(
                             selectedIconColor = Blue, indicatorColor = Color.White,
                             unselectedIconColor = Color.White,
+                            selectedTextColor = Color.White, unselectedTextColor = Color.White,
                         ),
                     )
                 }
             }
         }
     },
-) { padding -> content(Modifier.padding(padding)) }
+) { padding -> content(Modifier.padding(padding).consumeWindowInsets(padding)) }
 
 @Composable
 fun SearchField(value: String, onChange: (String) -> Unit, hint: String) = OutlinedTextField(

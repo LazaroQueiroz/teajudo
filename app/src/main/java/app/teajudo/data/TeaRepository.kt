@@ -4,6 +4,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import java.text.Normalizer
 import java.time.LocalTime
 import java.time.format.DateTimeFormatter
 
@@ -65,10 +66,23 @@ class TeaRepository {
     // ---- Feed ----
 
     fun searchPosts(query: String): List<Post> =
-        posts.filter { query.isBlank() || it.matches(query) }
+        posts.filter { matches(query, it.title, it.body, it.author, it.authorRole) }
+            .sortedByDescending { query.isNotBlank() && matches(query, it.title) }
 
-    private fun Post.matches(q: String) =
-        listOf(title, body, author).any { it.contains(q.trim(), ignoreCase = true) }
+    private fun matches(query: String, vararg fields: String): Boolean {
+        val q = fold(query.trim())
+        return fields.any { q in fold(it) }
+    }
+
+    fun post(id: Int): Post? = posts.firstOrNull { it.id == id }
+
+    /** Ignora comentários em branco. Devolve true se publicou. */
+    fun comment(postId: Int, text: String): Boolean {
+        if (post(postId) == null || text.isBlank()) return false
+        val author = currentUser?.name ?: "Você"
+        updatePost(postId) { it.copy(comments = it.comments + Comment(author, text.trim())) }
+        return true
+    }
 
     fun toggleLike(id: Int) = updatePost(id) { it.copy(liked = !it.liked, likes = it.likes + if (it.liked) -1 else 1) }
 
@@ -83,7 +97,7 @@ class TeaRepository {
 
     fun searchChats(query: String, especificos: Boolean): List<Chat> =
         chats.filter { !especificos || it.especifico }
-            .filter { query.isBlank() || it.name.contains(query.trim(), ignoreCase = true) }
+            .filter { matches(query, it.name) }
 
     fun chat(id: Int): Chat? = chats.firstOrNull { it.id == id }
 
@@ -104,9 +118,10 @@ class TeaRepository {
 
     // ---- Rede de apoio ----
 
-    fun searchPlaces(type: PlaceType?, query: String): List<Place> =
+    fun searchPlaces(type: PlaceType?, query: String, maxKm: Int? = null): List<Place> =
         places.filter { type == null || it.type == type }
-            .filter { query.isBlank() || it.name.contains(query.trim(), ignoreCase = true) }
+            .filter { matches(query, it.name, it.description, it.address) }
+            .filter { maxKm == null || it.distanceKm <= maxKm }
             .sortedBy { it.distanceKm }
 
     fun professional(id: Int): Professional? = professionals.firstOrNull { it.id == id }
@@ -118,3 +133,10 @@ class TeaRepository {
         private val HH_MM = DateTimeFormatter.ofPattern("HH:mm")
     }
 }
+
+private val ACCENTS = Regex("\\p{Mn}")
+
+/** Minúsculas e sem acentos, um caractere para cada um do original (o destaque usa os mesmos índices). */
+fun fold(text: String): String = String(CharArray(text.length) {
+    Normalizer.normalize(text[it].toString(), Normalizer.Form.NFD).replace(ACCENTS, "").firstOrNull()?.lowercaseChar() ?: text[it]
+})

@@ -1,5 +1,6 @@
 package app.teajudo
 
+import androidx.activity.compose.BackHandler
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -49,6 +50,7 @@ import app.teajudo.ui.FeedScreen
 import app.teajudo.ui.LandingScreen
 import app.teajudo.ui.LoginScreen
 import app.teajudo.ui.PlansScreen
+import app.teajudo.ui.PostScreen
 import app.teajudo.ui.ProductScreen
 import app.teajudo.ui.ProfessionalScreen
 import app.teajudo.ui.RedeScreen
@@ -93,7 +95,8 @@ fun App(repo: TeaRepository) {
 
     ModalNavigationDrawer(
         drawerState = drawer,
-        gesturesEnabled = repo.currentUser != null,
+        // No mapa, arrastar é do mapa e não do menu.
+        gesturesEnabled = repo.currentUser != null && (route != Tab.REDE.route || drawer.isOpen),
         drawerContent = { Menu(nav, repo) { scope.launch { drawer.close() } } },
     ) {
         Box(Modifier.fillMaxSize()) {
@@ -107,7 +110,11 @@ fun App(repo: TeaRepository) {
                 composable("login") { LoginScreen(repo, ::home, nav::popBackStack) { go("config") } }
                 composable("config") { SettingsScreen(repo, nav::popBackStack) }
 
-                composable(Tab.FEED.route) { Framed { m -> FeedScreen(repo, m) } }
+                composable(Tab.FEED.route) { Framed { m -> FeedScreen(repo, m) { id -> go("post/$id") } } }
+                composable("post/{id}") {
+                    val id = it.arguments?.getString("id")?.toIntOrNull() ?: return@composable
+                    Framed { m -> PostScreen(repo, id, m, nav::popBackStack) }
+                }
                 composable(Tab.CHATS.route) { Framed { m -> ChatsScreen(repo, m) { id -> go("chat/$id") } } }
                 composable(Tab.REDE.route) { Framed { m -> RedeScreen(repo, m) } }
                 composable("chat/{id}") {
@@ -132,6 +139,8 @@ fun App(repo: TeaRepository) {
                 }
                 composable("planos") { Framed { m -> PlansScreen(repo, snackbar, m) } }
             }
+            // Depois do NavHost, para ter prioridade sobre o voltar da navegação.
+            BackHandler(drawer.isOpen) { scope.launch { drawer.close() } }
             SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).padding(bottom = 96.dp))
         }
     }

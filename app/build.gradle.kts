@@ -44,6 +44,7 @@ dependencies {
     implementation(libs.compose.material3)
     implementation(libs.compose.material.icons.core)
     implementation(libs.navigation.compose)
+    implementation(libs.osmdroid)
     debugImplementation(libs.compose.ui.tooling)
 
     testImplementation(libs.junit)

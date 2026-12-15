@@ -1,5 +1,7 @@
 package app.teajudo.ui
 
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -53,7 +55,7 @@ private fun BlueScreen(onSettings: (() -> Unit)?, content: @Composable () -> Uni
             Icon(Icons.Filled.Settings, "Configurações", tint = Color.White)
         }
         Column(
-            Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp),
+            Modifier.fillMaxSize().imePadding().verticalScroll(rememberScrollState()).padding(24.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center,
         ) { content() }
@@ -100,13 +102,14 @@ private fun FormCard(content: @Composable () -> Unit) = Card(
 ) { Column(Modifier.padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally) { content() } }
 
 @Composable
-private fun Field(label: String, value: String, hint: String, password: Boolean = false, email: Boolean = false, onChange: (String) -> Unit) =
+private fun Field(label: String, value: String, hint: String, password: Boolean = false, email: Boolean = false, last: Boolean = false, onChange: (String) -> Unit) =
     OutlinedTextField(
         value, onChange, Modifier.fillMaxWidth(),
         label = { Text(label) }, placeholder = { Text(hint) }, singleLine = true,
         visualTransformation = if (password) PasswordVisualTransformation() else androidx.compose.ui.text.input.VisualTransformation.None,
         keyboardOptions = KeyboardOptions(
             keyboardType = when { password -> KeyboardType.Password; email -> KeyboardType.Email; else -> KeyboardType.Text },
+            imeAction = if (last) ImeAction.Done else ImeAction.Next,
         ),
     )
 
@@ -128,7 +131,7 @@ fun SignUpScreen(repo: TeaRepository, role: Role, onDone: () -> Unit, onBack: ()
         Field("Nome", name, "Seu nome completo") { name = it }
         Field("Função", funcao, if (role == Role.FAMILIA) "tutor, responsável..." else "psicólogo, pedagoga...") { funcao = it }
         Field("Email", email, "exemplo@gmail.com", email = true) { email = it }
-        Field("Senha", password, "mínimo de 6 caracteres", password = true) { password = it }
+        Field("Senha", password, "mínimo de 6 caracteres", password = true, last = true) { password = it }
         ErrorText(error)
         Gap(12.dp)
         NavyButton("Cadastrar") {
@@ -148,7 +151,7 @@ fun LoginScreen(repo: TeaRepository, onDone: () -> Unit, onBack: () -> Unit, onS
     Gap(16.dp)
     FormCard {
         Field("Email", email, "exemplo@gmail.com", email = true) { email = it }
-        Field("Senha", password, "••••••••", password = true) { password = it }
+        Field("Senha", password, "••••••••", password = true, last = true) { password = it }
         ErrorText(error)
         Gap(12.dp)
         NavyButton("Entrar") {

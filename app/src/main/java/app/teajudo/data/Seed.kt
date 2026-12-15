@@ -1,6 +1,6 @@
 package app.teajudo.data
 
-/** Conteúdo de demonstração. Pessoas, instituições e telefones são fictícios. */
+/** Conteúdo de demonstração. Pessoas e conversas são fictícias; os locais de apoio são reais. */
 object Seed {
     val users = listOf(
         User("Matheus Andrade", "Pai", "demo@teajudo.app", "teajudo123", Role.FAMILIA),
@@ -27,6 +27,25 @@ object Seed {
             "Durante uma crise, menos é mais: fale pouco, reduza estímulos e garanta a segurança. Depois, " +
                 "com calma, tente entender o gatilho. Registrar os episódios ajuda a família e a equipe.",
             likes = 57,
+            comments = listOf(Comment("Júlia Santos", "Registrar os episódios mudou nossa rotina aqui em casa.")),
+        ),
+        Post(
+            4, "Giovanni Rocha", "Neuropediatra", "Diagnóstico: por onde começar",
+            "Ao notar sinais como pouco contato visual ou atraso na fala, procure o pediatra. A avaliação é " +
+                "feita por uma equipe e a intervenção pode começar antes mesmo do laudo fechado.",
+            likes = 98,
+        ),
+        Post(
+            5, "Laura Mendes", "Pedagoga", "Rotina visual em casa",
+            "Cartões com imagens de cada atividade mostram à criança o que vem depois. Comece com poucos " +
+                "passos, como acordar, tomar café e escovar os dentes, e aumente aos poucos.",
+            likes = 73,
+        ),
+        Post(
+            6, "Gabriel Souza", "Psicólogo", "Cuidar de quem cuida",
+            "Pais e cuidadores também precisam de apoio. Dividir tarefas, descansar e conversar com outras " +
+                "famílias reduz o estresse e melhora o convívio.",
+            likes = 141,
         ),
     )
 
@@ -42,7 +61,7 @@ object Seed {
         Chat(
             2, "Pais de Campina Grande", especifico = false, messages = listOf(
                 Message("Lucas Ribeiro", "Alguém conhece terapeuta ocupacional que atenda pelo plano?", "09:14", false),
-                Message("Elisa Costa", "A Clínica Espaço Ser atende, está na Rede de Apoio.", "09:40", false),
+                Message("Elisa Costa", "Na Rede de Apoio tem clínicas e ONGs daqui da cidade.", "09:40", false),
             ),
         ),
         Chat(
@@ -74,14 +93,16 @@ object Seed {
         ),
     )
 
-    // Coordenadas em Campina Grande-PB, usadas só para abrir o app de mapas em "Rotas".
+    // Instituições reais; endereços de fontes públicas, consultadas em 14/12/2026. Confirmar antes de divulgar.
+    // shortcut: coordenadas no nível da rua (OpenStreetMap); "Rotas" busca pelo endereço escrito.
     val places = listOf(
-        Place(1, "Instituto Abraço Azul", PlaceType.ONG, 1.0, 5, "ONG que oferece grupos de apoio para famílias, oficinas e orientação jurídica sobre direitos da pessoa com TEA.", "(83) 90000-0001", -7.2210, -35.8800, 0.30f, 0.30f),
-        Place(2, "Casa Girassol", PlaceType.ONG, 3.9, 4, "Espaço de convivência com atividades de arte e música adaptadas.", "(83) 90000-0002", -7.2400, -35.8950, 0.15f, 0.85f),
-        Place(3, "Clínica Espaço Ser", PlaceType.CLINICA, 2.8, 5, "Tratamento multidisciplinar integrado, sob supervisão de especialista em Análise do Comportamento Aplicada (ABA). Fonoaudiologia, terapia ocupacional e psicologia.", "(83) 90000-0003", -7.2300, -35.8700, 0.25f, 0.65f),
-        Place(4, "Centro de Terapias Integradas", PlaceType.CLINICA, 8.1, 4, "Atendimento pediátrico e neurológico, com avaliação diagnóstica.", "(83) 90000-0004", -7.2600, -35.9100, 0.55f, 0.15f),
-        Place(5, "Escola Caminhos", PlaceType.ESCOLA, 3.4, 5, "Escola com sala de recursos multifuncionais e profissional de apoio.", "(83) 90000-0005", -7.2250, -35.8650, 0.85f, 0.80f),
-        Place(6, "Escola Arco-Íris", PlaceType.ESCOLA, 5.3, 4, "Educação infantil inclusiva, turmas reduzidas.", "(83) 90000-0006", -7.2150, -35.9000, 0.75f, 0.40f),
+        Place(1, "Casa da Lili", PlaceType.ONG, "Associação de assistência psicossocial gratuita a crianças atípicas e suas famílias.", "Rua José de Alencar, 807, Prata", null, -7.2223, -35.8957),
+        Place(2, "ACPA", PlaceType.ONG, "Associação Campinense de Pais de Autistas.", "Rua Pedro Otávio de Farias Leite, 503, Jardim Paulistano", null, -7.2452, -35.8944),
+        Place(3, "Instituto Viver Autismo", PlaceType.ONG, "Instituto voltado ao autismo em Campina Grande.", "Rua Severino Galileu, 908, Jardim Paulistano", null, -7.2447, -35.8963),
+        Place(4, "APAE Campina Grande", PlaceType.ONG, "Associação de Pais e Amigos dos Excepcionais.", "Rua Professora Eutécia Vital Ribeiro, 525, Catolé", "(83) 3315-8700", -7.2380, -35.8736),
+        Place(5, "UNINASSAU - Clínica-escola", PlaceType.CLINICA, "Clínica-escola de Psicologia, no campus Estação Velha.", "Rua Antônio Carvalho de Souza, 295, Estação Velha", null, -7.2311, -35.8883),
+        Place(6, "Centro de Atendimento ao Autista", PlaceType.CLINICA, "Serviço estadual para pessoas com TEA. Confirme a forma de acesso antes de ir.", "Rua Salvino Oliveira Neto, 627, Jardim Tavares", null, -7.2122, -35.8732),
+        Place(7, "Clínica Escola do Autismo (AFETO)", PlaceType.ESCOLA, "Clínica-escola municipal, com atendimento pelo SUS.", "Rua Antônio Campos, 252, Lauritzen", null, -7.2130, -35.8793),
     )
 
     val professionals = listOf(

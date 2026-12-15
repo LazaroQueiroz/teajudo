@@ -55,7 +55,7 @@ fun UserProfileScreen(repo: TeaRepository, modifier: Modifier, onBack: () -> Uni
         BlueHeader(onBack) { Avatar(user.name, 96.dp) }
         Column(Modifier.fillMaxWidth().padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Text(user.name, color = Blue, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-            Text("${user.funcao.ifBlank { user.role.label }} · ${user.email}", color = Color.Gray, fontSize = 13.sp)
+            Text("${user.funcao.ifBlank { user.role.label }} · ${user.email}", color = TextGray, fontSize = 13.sp)
             if (user.premium) Text("Assinante Premium", color = Navy, fontWeight = FontWeight.Bold)
         }
         Text("Grupos que faço parte", fontWeight = FontWeight.Bold, modifier = Modifier.padding(16.dp, 0.dp))
@@ -93,8 +93,8 @@ fun ProfessionalScreen(
             }
         }
         HorizontalDivider()
-        Text("MarketPlace do Profissional", color = Color.Gray, modifier = Modifier.fillMaxWidth().padding(12.dp), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-        if (pro.products.isEmpty()) Text("Nenhum produto ainda.", Modifier.padding(16.dp), color = Color.Gray)
+        Text("MarketPlace do Profissional", color = TextGray, modifier = Modifier.fillMaxWidth().padding(12.dp), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+        if (pro.products.isEmpty()) Text("Nenhum produto ainda.", Modifier.padding(16.dp), color = TextGray)
         pro.products.forEach { product ->
             Card(
                 Modifier.fillMaxWidth().padding(16.dp, 6.dp).clickable { onProduct(product.id) },
@@ -132,9 +132,9 @@ fun ProductScreen(repo: TeaRepository, id: Int, snackbar: SnackbarHostState, mod
         ImagePlaceholder(product.title, Modifier.fillMaxWidth().height(200.dp))
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(product.title, color = Blue, fontSize = 22.sp, fontWeight = FontWeight.Bold)
-            Text(product.description, color = Color.Gray)
+            Text(product.description, color = TextGray)
             Text("${brl(product.price)} à vista", fontWeight = FontWeight.Bold, fontSize = 18.sp)
-            Text("3x de ${brl(product.price / 3)} sem juros", fontSize = 12.sp, color = Color.Gray)
+            Text("3x de ${brl(product.price / 3)} sem juros", fontSize = 12.sp, color = TextGray)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 NavyButton("Adicionar ao carrinho", Modifier.weight(1f)) {
                     repo.cart += product
