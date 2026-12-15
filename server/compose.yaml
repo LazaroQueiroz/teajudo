@@ -1,0 +1,37 @@
+# Nome fixo: evita colidir com outros projetos Compose em pastas chamadas "server".
+name: teajudo
+
+services:
+  db:
+    image: postgres:17
+    environment:
+      POSTGRES_USER: teajudo
+      POSTGRES_DB: teajudo
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?defina em server/.env}
+    volumes:
+      - dados:/var/lib/postgresql/data
+      - ./db.sql:/docker-entrypoint-initdb.d/db.sql:ro
+    healthcheck:
+      # -h 127.0.0.1 só responde depois que o db.sql terminou de rodar.
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "teajudo"]
+      interval: 3s
+      retries: 20
+    restart: unless-stopped
+
+  api:
+    build: .
+    environment:
+      PGHOST: db
+      PGUSER: teajudo
+      PGDATABASE: teajudo
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+    ports:
+      # Só local: não há autenticação.
+      - "127.0.0.1:${PORT:-8001}:8000"
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: unless-stopped
+
+volumes:
+  dados:

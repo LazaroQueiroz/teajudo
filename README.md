@@ -16,9 +16,9 @@ Todas as 21 telas do protótipo estão implementadas e navegáveis:
 | Fluxo | Telas |
 | --- | --- |
 | Entrada | Landing, escolha de perfil (família ou profissional), cadastro, login, configurações |
-| Início | Feed com busca, curtir, salvar e compartilhar |
+| Início | Feed com busca, publicação aberta com comentários, curtir, salvar e compartilhar |
 | Comunidades | Lista com filtro Todos/Específicos, chat em grupo, chat com profissional |
-| Rede de apoio | Mapa com marcadores, filtros ONGs/Clínicas/Escolas, detalhe com Contato (discador) e Rotas (app de mapas) |
+| Rede de apoio | Mapa do OpenStreetMap com marcadores, filtros por tipo e distância, detalhe com Contato (discador) e Rotas (app de mapas) |
 | Conta | Menu lateral, perfil do usuário, perfil do profissional, marketplace, detalhe de produto, planos |
 
 ## Arquitetura
@@ -51,8 +51,9 @@ O CI (GitHub Actions) roda testes e lint e publica o APK de debug como artefato 
 
 ## Limitações conhecidas
 
-- Os dados ficam em memória: nada persiste ao fechar o app, e não há servidor. Os chats não
-  chegam a outras pessoas.
+- Os dados do app ficam em memória: nada persiste ao fechar, e os chats não chegam a outras pessoas.
+  Há um protótipo de API em [`server/`](server/README.md), que o app ainda não consome.
 - Pagamentos (plano Premium e marketplace) são simulados; nenhuma cobrança é feita.
-- O mapa é ilustrativo; "Rotas" abre o app de mapas do celular nas coordenadas do local.
-- Pessoas, instituições e telefones do conteúdo de demonstração são fictícios.
+- O mapa precisa de internet; as distâncias são medidas do centro de Campina Grande, não do GPS.
+- Pessoas e conversas de demonstração são fictícias. Os locais de apoio são instituições reais, com dados de fontes
+  públicas (dez/2026) que precisam ser confirmados.
