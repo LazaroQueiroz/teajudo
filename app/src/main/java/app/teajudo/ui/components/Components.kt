@@ -1,4 +1,10 @@
-package app.teajudo.ui
+package app.teajudo.ui.components
+
+import app.teajudo.ui.theme.Blue
+import app.teajudo.ui.theme.Navy
+import app.teajudo.ui.theme.Red
+import app.teajudo.ui.theme.Teal
+import app.teajudo.ui.theme.Yellow
 
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.background
@@ -16,26 +22,24 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Face
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -47,22 +51,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-
-// Cores tiradas do Figma "TEAjudo - Oficial".
-val Blue = Color(0xFF0E6FE0)
-val Navy = Color(0xFF0A2F6B)
-val Yellow = Color(0xFFFFD21F)
-val Red = Color(0xFFE53935)
-val Teal = Color(0xFF2EB67D)
-val TextGray = Color(0xFF5F6368) // 4,5:1 ou mais no branco e nos balões
-val Bubble = Color(0xFFEDEFF3)
-val MyBubble = Color(0xFFD6E8FF)
-
-@Composable
-fun TeaTheme(content: @Composable () -> Unit) = MaterialTheme(
-    colorScheme = lightColorScheme(primary = Blue, secondary = Navy, tertiary = Yellow, background = Color.White),
-    content = content,
-)
 
 /** A marca do Figma: quatro peças coloridas. */
 @Composable
@@ -167,13 +155,8 @@ fun Avatar(name: String, size: Dp = 40.dp) {
 }
 
 @Composable
-fun Stars(count: Int) = Row(Modifier.semantics { contentDescription = "$count de 5 estrelas" }) {
-    repeat(5) { Icon(Icons.Filled.Star, null, tint = if (it < count) Color(0xFFF5B301) else Bubble, modifier = Modifier.size(18.dp)) }
-}
-
-@Composable
-fun NavyButton(text: String, modifier: Modifier = Modifier, onClick: () -> Unit) = Button(
-    onClick, modifier, colors = ButtonDefaults.buttonColors(containerColor = Navy),
+fun NavyButton(text: String, modifier: Modifier = Modifier, enabled: Boolean = true, onClick: () -> Unit) = Button(
+    onClick, modifier, enabled, colors = ButtonDefaults.buttonColors(containerColor = Navy),
 ) { Text(text) }
 
 @Composable
@@ -193,4 +176,12 @@ private val Brush = androidx.compose.ui.graphics.Brush.linearGradient(listOf(Blu
 @Composable
 fun Gap(h: Dp) = Spacer(Modifier.height(h).width(h))
 
-fun brl(value: Double): String = "R$ %.2f".format(java.util.Locale.forLanguageTag("pt-BR"), value)
+fun brl(cents: Int): String = "R$ %.2f".format(java.util.Locale.forLanguageTag("pt-BR"), cents / 100.0)
+
+@Composable
+fun BlueHeader(onBack: () -> Unit, content: @Composable () -> Unit) = Column(horizontalAlignment = Alignment.CenterHorizontally) {
+    Box(Modifier.fillMaxWidth().height(96.dp).background(Blue)) {
+        IconButton(onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Voltar", tint = Color.White) }
+    }
+    content()
+}

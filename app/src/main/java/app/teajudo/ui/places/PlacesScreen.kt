@@ -1,4 +1,4 @@
-package app.teajudo.ui
+package app.teajudo.ui.places
 
 import org.osmdroid.util.BoundingBox
 import androidx.compose.runtime.remember
@@ -41,31 +41,47 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.teajudo.R
-import app.teajudo.data.CENTER_LAT
-import app.teajudo.data.CENTER_LNG
-import app.teajudo.data.Place
-import app.teajudo.data.PlaceType
-import app.teajudo.data.TeaRepository
 import org.osmdroid.config.Configuration
 import org.osmdroid.tileprovider.tilesource.TileSourceFactory
 import org.osmdroid.util.GeoPoint
 import org.osmdroid.views.CustomZoomButtonsController
 import org.osmdroid.views.MapView
 import org.osmdroid.views.overlay.Marker
+import androidx.compose.runtime.LaunchedEffect
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.teajudo.model.CENTER_LAT
+import app.teajudo.model.CENTER_LNG
+import app.teajudo.model.Place
+import app.teajudo.model.PlaceType
+import app.teajudo.model.distanceKm
+import app.teajudo.ui.components.Chip
+import app.teajudo.ui.components.NavyButton
+import app.teajudo.ui.components.SearchField
+import app.teajudo.ui.components.Status
+import app.teajudo.ui.theme.Blue
+import app.teajudo.ui.theme.Bubble
+import app.teajudo.ui.theme.Navy
+import app.teajudo.ui.theme.Red
+import app.teajudo.ui.theme.Teal
+import app.teajudo.ui.theme.TextGray
 
 private fun PlaceType.color() = when (this) {
-    PlaceType.ONG -> Color(0xFFF5B301)
-    PlaceType.CLINICA -> Red
-    PlaceType.ESCOLA -> Teal
+    PlaceType.NGO -> Color(0xFFF5B301)
+    PlaceType.CLINIC -> Red
+    PlaceType.SCHOOL -> Teal
 }
 
 @Composable
-fun RedeScreen(repo: TeaRepository, modifier: Modifier) {
+fun PlacesScreen(vm: PlacesViewModel, modifier: Modifier) {
+    val ui by vm.state.collectAsStateWithLifecycle()
     var query by rememberSaveable { mutableStateOf("") }
     var type by rememberSaveable { mutableStateOf<PlaceType?>(null) }
-    var openId by rememberSaveable { mutableStateOf<Int?>(null) }
+    var openId by rememberSaveable { mutableStateOf<String?>(null) }
     var maxKm by rememberSaveable { mutableStateOf<Int?>(null) }
-    val places = repo.searchPlaces(type, query, maxKm)
+    LaunchedEffect(query) { vm.onQuery(query) }
+    LaunchedEffect(type) { vm.onType(type) }
+    LaunchedEffect(maxKm) { vm.onMaxKm(maxKm) }
+    val places = ui.places
 
     Column(modifier) {
         SearchField(query, { query = it }, "Buscar locais de apoio")
@@ -80,6 +96,7 @@ fun RedeScreen(repo: TeaRepository, modifier: Modifier) {
             when (places.size) { 0 -> "Nenhum local com esses filtros"; 1 -> "1 local"; else -> "${places.size} locais" },
             color = Blue, fontWeight = FontWeight.Bold, modifier = Modifier.padding(16.dp, 4.dp),
         )
+        Status(ui.loading, ui.error, false, "", vm::refresh)
         RealMap(places, Modifier.fillMaxWidth().weight(1.3f)) { openId = it.id }
         LazyColumn(Modifier.weight(1f).padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             items(places, key = { it.id }) { place ->
@@ -96,14 +113,14 @@ fun RedeScreen(repo: TeaRepository, modifier: Modifier) {
             }
         }
     }
-    repo.places.firstOrNull { it.id == openId }?.let { PlaceDialog(it) { openId = null } }
+    places.firstOrNull { it.id == openId }?.let { PlaceDialog(it) { openId = null } }
 }
 
 /** OpenStreetMap: não precisa de chave de API, mas precisa de internet para baixar o mapa. */
 @Composable
 private fun RealMap(places: List<Place>, modifier: Modifier, onPin: (Place) -> Unit) = Box(modifier.clipToBounds()) {
     // Só reenquadra quando o resultado muda, para não desfazer o arraste do usuário.
-    var framed by remember { mutableStateOf<List<Int>?>(null) }
+    var framed by remember { mutableStateOf<List<String>?>(null) }
     AndroidView(
         modifier = Modifier.fillMaxSize(),
         factory = { context ->
