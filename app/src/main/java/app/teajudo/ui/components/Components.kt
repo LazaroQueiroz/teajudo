@@ -3,7 +3,15 @@ package app.teajudo.ui.components
 import app.teajudo.ui.theme.Blue
 import app.teajudo.ui.theme.Navy
 import app.teajudo.ui.theme.Red
+import app.teajudo.ui.theme.AmberDark
+import app.teajudo.ui.theme.ErrorRed
 import app.teajudo.ui.theme.Teal
+import app.teajudo.ui.theme.TealDark
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import app.teajudo.ui.theme.Yellow
 
 import androidx.compose.foundation.layout.consumeWindowInsets
@@ -72,7 +80,7 @@ fun Logo(size: Dp = 48.dp) {
 fun Brand(subtitle: String? = null) = Column(horizontalAlignment = Alignment.CenterHorizontally) {
     Logo(40.dp)
     Text("TEAjudo", color = Color.White, fontSize = 28.sp, fontWeight = FontWeight.Bold)
-    if (subtitle != null) Text(subtitle, color = Yellow, fontSize = 16.sp, textAlign = TextAlign.Center)
+    if (subtitle != null) Text(subtitle, color = Color.White, fontSize = 16.sp, textAlign = TextAlign.Center)
 }
 
 /** Faixa amarela/verde/vermelha que o Figma põe acima da barra de navegação. */
@@ -97,7 +105,7 @@ fun AppFrame(
 ) = Scaffold(
     topBar = {
         Row(
-            Modifier.fillMaxWidth().background(Blue).padding(top = 28.dp, bottom = 4.dp, end = 12.dp),
+            Modifier.fillMaxWidth().background(Blue).statusBarsPadding().padding(bottom = 4.dp, end = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             IconButton(onClick = onMenu) { Icon(Icons.Filled.Menu, "Abrir menu", tint = Color.White) }
@@ -146,7 +154,7 @@ fun Chip(label: String, selected: Boolean, onClick: () -> Unit) = FilterChip(
 /** Avatar com as iniciais; a cor vem do nome, para cada pessoa ter sempre a mesma. */
 @Composable
 fun Avatar(name: String, size: Dp = 40.dp) {
-    val colors = listOf(Blue, Teal, Red, Navy, Color(0xFFF59E0B))
+    val colors = listOf(Blue, TealDark, ErrorRed, Navy, AmberDark)
     val initials = name.split(" ").filter { it.firstOrNull()?.isUpperCase() == true }.take(2).joinToString("") { it.take(1) }
     Box(
         Modifier.size(size).background(colors[Math.floorMod(name.hashCode(), colors.size)], CircleShape),
@@ -156,14 +164,18 @@ fun Avatar(name: String, size: Dp = 40.dp) {
 
 @Composable
 fun NavyButton(text: String, modifier: Modifier = Modifier, enabled: Boolean = true, onClick: () -> Unit) = Button(
-    onClick, modifier, enabled, colors = ButtonDefaults.buttonColors(containerColor = Navy),
+    onClick, modifier.heightIn(min = 48.dp), enabled, colors = ButtonDefaults.buttonColors(containerColor = Navy),
+    border = BorderStroke(1.dp, Color.White), // sem ela o botão some quando está sobre o fundo azul
 ) { Text(text) }
 
 @Composable
-fun BackLink(onClick: () -> Unit) = Text(
-    "← voltar", color = Color.White,
-    modifier = Modifier.clickable(onClick = onClick).padding(12.dp),
-)
+fun BackLink(onClick: () -> Unit) = Box(
+    Modifier
+        .semantics { contentDescription = "Voltar" }
+        .clickable(role = Role.Button, onClick = onClick)
+        .heightIn(min = 48.dp).padding(12.dp),
+    contentAlignment = Alignment.Center,
+) { Text("← Voltar", Modifier.clearAndSetSemantics { }, color = Color.White, fontSize = 16.sp) } // a seta é só decoração
 
 /** Retângulo no lugar das fotos do protótipo (o app ainda não carrega imagens). */
 @Composable
@@ -171,7 +183,7 @@ fun ImagePlaceholder(label: String, modifier: Modifier = Modifier) = Box(
     modifier.background(Brush, RoundedCornerShape(8.dp)), contentAlignment = Alignment.Center,
 ) { Text(label, color = Color.White, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, modifier = Modifier.padding(16.dp)) }
 
-private val Brush = androidx.compose.ui.graphics.Brush.linearGradient(listOf(Blue, Teal))
+private val Brush = androidx.compose.ui.graphics.Brush.linearGradient(listOf(Blue, TealDark))
 
 @Composable
 fun Gap(h: Dp) = Spacer(Modifier.height(h).width(h))

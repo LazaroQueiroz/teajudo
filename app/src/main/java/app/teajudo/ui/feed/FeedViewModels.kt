@@ -42,6 +42,8 @@ data class FeedUi(
     val query: String = "",
     val posts: List<Post> = emptyList(),
     val loading: Boolean = true,
+    /** Puxar para atualizar: só o indicador do puxão gira, sem segundo spinner. */
+    val refreshing: Boolean = false,
     val error: String? = null,
     val hasMore: Boolean = false,
     val canPublish: Boolean = false,
@@ -52,6 +54,7 @@ class FeedViewModel(feed: FeedRepository, private val auth: AuthRepository) : Po
         val query: String = "",
         val results: List<Post> = emptyList(),
         val loading: Boolean = false,
+        val refreshing: Boolean = false,
         val error: String? = null,
         val feedNext: String? = null,
         val searchNext: String? = null,
@@ -66,6 +69,7 @@ class FeedViewModel(feed: FeedRepository, private val auth: AuthRepository) : Po
             query = s.query,
             posts = if (searching) s.results else cached,
             loading = s.loading,
+            refreshing = s.refreshing && s.loading,
             error = s.error,
             hasMore = (if (searching) s.searchNext else s.feedNext) != null,
             canPublish = user?.professionalStatus == ProfessionalStatus.VERIFIED,
@@ -79,14 +83,14 @@ class FeedViewModel(feed: FeedRepository, private val auth: AuthRepository) : Po
     fun onQuery(query: String) {
         if (query == local.value.query) return
         job?.cancel()
-        local.update { it.copy(query = query, results = emptyList(), searchNext = null, error = null, loading = query.isNotBlank()) }
+        local.update { it.copy(query = query, results = emptyList(), searchNext = null, error = null, refreshing = false, loading = query.isNotBlank()) }
         if (query.isNotBlank()) search(DEBOUNCE_MS)
     }
 
-    fun refresh() {
-        if (local.value.query.isNotBlank()) return search(0)
+    fun refresh(pull: Boolean = false) {
+        if (local.value.query.isNotBlank()) return search(0, pull)
         job?.cancel()
-        local.update { it.copy(loading = true, error = null) }
+        local.update { it.copy(loading = true, refreshing = pull, error = null) }
         job = attempt(::fail) {
             val next = feed.refresh()
             local.update { it.copy(loading = false, feedNext = next) }
@@ -101,7 +105,7 @@ class FeedViewModel(feed: FeedRepository, private val auth: AuthRepository) : Po
     fun loadMore() {
         val s = local.value
         if (s.loading) return
-        local.update { it.copy(loading = true, error = null) }
+        local.update { it.copy(loading = true, refreshing = false, error = null) }
         job = attempt(::fail) {
             if (s.query.isBlank()) {
                 val next = feed.more(s.feedNext ?: return@attempt)
@@ -115,10 +119,10 @@ class FeedViewModel(feed: FeedRepository, private val auth: AuthRepository) : Po
         }
     }
 
-    private fun search(wait: Long) {
+    private fun search(wait: Long, pull: Boolean = false) {
         job?.cancel()
         val query = local.value.query
-        local.update { it.copy(loading = true, error = null) }
+        local.update { it.copy(loading = true, refreshing = pull, error = null) }
         job = attempt(::fail) {
             delay(wait)
             val page = feed.search(query.trim().take(100), null)
@@ -129,7 +133,7 @@ class FeedViewModel(feed: FeedRepository, private val auth: AuthRepository) : Po
     // Quem bate no título vem primeiro, dentro de cada página.
     private fun titleFirst(posts: List<Post>, query: String) = posts.sortedByDescending { matches(query, it.title) }
 
-    private fun fail(error: String) = local.update { it.copy(loading = false, error = error) }
+    private fun fail(error: String) = local.update { it.copy(loading = false, refreshing = false, error = error) }
 
     override fun onChanged(post: Post) = local.update { s -> s.copy(results = s.results.map { if (it.id == post.id) post else it }) }
     override fun onError(error: String?) = local.update { it.copy(error = error) }
@@ -226,6 +230,8 @@ class PostViewModel(feed: FeedRepository, auth: AuthRepository, private val id: 
 
     private fun fail(error: String) = ui.update { it.copy(loading = false, error = error) }
 
+    fun clearError() = ui.update { it.copy(error = null) }
+
     override fun onChanged(post: Post) = ui.update { it.copy(post = post) }
     override fun onError(error: String?) = ui.update { it.copy(error = error) }
 }
@@ -235,6 +241,8 @@ data class PublishUi(val loading: Boolean = false, val error: String? = null)
 class PublishViewModel(private val feed: FeedRepository) : ViewModel() {
     private val ui = MutableStateFlow(PublishUi())
     val state = ui.asStateFlow()
+
+    fun clearError() = ui.update { it.copy(error = null) }
 
     fun publish(title: String, body: String, onDone: () -> Unit) {
         if (ui.value.loading) return

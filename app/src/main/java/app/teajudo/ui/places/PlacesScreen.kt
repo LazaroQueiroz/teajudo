@@ -20,7 +20,17 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.LocationOn
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.TextButton
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import android.widget.Toast
+import java.util.Locale
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -59,17 +69,34 @@ import app.teajudo.ui.components.NavyButton
 import app.teajudo.ui.components.SearchField
 import app.teajudo.ui.components.Status
 import app.teajudo.ui.theme.Blue
+import app.teajudo.ui.theme.AmberDark
 import app.teajudo.ui.theme.Bubble
+import app.teajudo.ui.theme.ErrorRed
 import app.teajudo.ui.theme.Navy
-import app.teajudo.ui.theme.Red
-import app.teajudo.ui.theme.Teal
+import app.teajudo.ui.theme.TealDark
 import app.teajudo.ui.theme.TextGray
 
+// Cores com >= 3:1 sobre o balão (o amarelo do Figma dá 1,6:1); o tipo também vai por ícone e texto.
 private fun PlaceType.color() = when (this) {
-    PlaceType.NGO -> Color(0xFFF5B301)
-    PlaceType.CLINIC -> Red
-    PlaceType.SCHOOL -> Teal
+    PlaceType.NGO -> AmberDark
+    PlaceType.CLINIC -> ErrorRed
+    PlaceType.SCHOOL -> TealDark
 }
+
+private fun PlaceType.icon() = when (this) {
+    PlaceType.NGO -> Icons.Filled.Favorite
+    PlaceType.CLINIC -> Icons.Filled.Add
+    PlaceType.SCHOOL -> Icons.Filled.Star
+}
+
+private fun PlaceType.singular() = when (this) {
+    PlaceType.NGO -> "ONG"
+    PlaceType.CLINIC -> "Clínica"
+    PlaceType.SCHOOL -> "Escola"
+}
+
+/** Sem GPS a distância é sempre do centro fixo; o texto diz isso. */
+private fun Place.subtitle() = "%s · %s km do centro".format(type.singular(), "%.1f".format(Locale.forLanguageTag("pt-BR"), distanceKm))
 
 @Composable
 fun PlacesScreen(vm: PlacesViewModel, modifier: Modifier) {
@@ -90,24 +117,38 @@ fun PlacesScreen(vm: PlacesViewModel, modifier: Modifier) {
             PlaceType.entries.forEach { t -> Chip(t.label, type == t) { type = t } }
         }
         Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            listOf(2, 5).forEach { km -> Chip("Até $km km", maxKm == km) { maxKm = if (maxKm == km) null else km } }
+            listOf(2, 5).forEach { km -> Chip("Até $km km do centro", maxKm == km) { maxKm = if (maxKm == km) null else km } }
         }
         Text(
-            when (places.size) { 0 -> "Nenhum local com esses filtros"; 1 -> "1 local"; else -> "${places.size} locais" },
-            color = Blue, fontWeight = FontWeight.Bold, modifier = Modifier.padding(16.dp, 4.dp),
+            when (places.size) { 0 -> "Nenhum local"; 1 -> "1 local"; else -> "${places.size} locais" } +
+                " · distâncias a partir do centro de Campina Grande",
+            color = Blue, fontWeight = FontWeight.Bold, fontSize = 14.sp, modifier = Modifier.padding(16.dp, 4.dp),
         )
-        Status(ui.loading, ui.error, false, "", vm::refresh)
-        RealMap(places, Modifier.fillMaxWidth().weight(1.3f)) { openId = it.id }
+        Box(Modifier.fillMaxWidth().weight(1.3f)) {
+            RealMap(places, Modifier.fillMaxSize()) { openId = it.id }
+            // Sobre o mapa, para erro e estado vazio não empurrarem o layout.
+            Column(Modifier.align(Alignment.TopCenter).fillMaxWidth().background(Color.White.copy(alpha = 0.92f))) {
+                Status(ui.loading, ui.error, false, "", vm::refresh)
+                if (places.isEmpty() && !ui.loading && ui.error == null) {
+                    Text("Nenhum local com esses filtros.", color = TextGray, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
+                    if (query.isNotEmpty() || type != null || maxKm != null) {
+                        TextButton({ query = ""; type = null; maxKm = null }, Modifier.padding(horizontal = 8.dp)) { Text("Limpar filtros") }
+                    }
+                }
+            }
+        }
         LazyColumn(Modifier.weight(1f).padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             items(places, key = { it.id }) { place ->
                 Row(
-                    Modifier.fillMaxWidth().background(Bubble, RoundedCornerShape(12.dp)).clickable { openId = place.id }.padding(10.dp),
+                    Modifier.fillMaxWidth().background(Bubble, RoundedCornerShape(12.dp))
+                        .clickable(onClickLabel = "Ver detalhes", role = Role.Button) { openId = place.id }
+                        .padding(10.dp).semantics(mergeDescendants = true) { },
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Icon(Icons.Filled.LocationOn, place.type.label, tint = place.type.color())
+                    Icon(place.type.icon(), null, tint = place.type.color())
                     Column(Modifier.padding(start = 8.dp)) {
                         Text(place.name, color = Navy, fontWeight = FontWeight.Bold)
-                        Text("%.1f Km".format(place.distanceKm), fontSize = 12.sp, color = TextGray)
+                        Text(place.subtitle(), fontSize = 14.sp, color = TextGray)
                     }
                 }
             }
@@ -118,7 +159,9 @@ fun PlacesScreen(vm: PlacesViewModel, modifier: Modifier) {
 
 /** OpenStreetMap: não precisa de chave de API, mas precisa de internet para baixar o mapa. */
 @Composable
-private fun RealMap(places: List<Place>, modifier: Modifier, onPin: (Place) -> Unit) = Box(modifier.clipToBounds()) {
+private fun RealMap(places: List<Place>, modifier: Modifier, onPin: (Place) -> Unit) = Box(
+    modifier.clipToBounds().clearAndSetSemantics { contentDescription = "Mapa com ${places.size} locais. A lista está logo abaixo." },
+) {
     // Só reenquadra quando o resultado muda, para não desfazer o arraste do usuário.
     var framed by remember { mutableStateOf<List<String>?>(null) }
     AndroidView(
@@ -156,7 +199,7 @@ private fun RealMap(places: List<Place>, modifier: Modifier, onPin: (Place) -> U
         onRelease = { it.onDetach() },
     )
     Text(
-        "© OpenStreetMap", fontSize = 10.sp, color = Color.Black,
+        "© OpenStreetMap", fontSize = 12.sp, color = Color.Black,
         modifier = Modifier.align(Alignment.BottomEnd).background(Color.White.copy(alpha = 0.8f)).padding(horizontal = 4.dp),
     )
 }
@@ -175,25 +218,34 @@ private fun MapView.frame(places: List<Place>) {
 @Composable
 private fun PlaceDialog(place: Place, onDismiss: () -> Unit) {
     val context = LocalContext.current
-    fun open(intent: Intent) = try { context.startActivity(intent) } catch (_: ActivityNotFoundException) { }
+    fun open(intent: Intent) = try {
+        context.startActivity(intent)
+    } catch (_: ActivityNotFoundException) {
+        Toast.makeText(context, "Nenhum aplicativo disponível para isso.", Toast.LENGTH_LONG).show()
+    }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = {
             Column {
                 Text(place.name, color = Blue, fontWeight = FontWeight.Bold)
-                Text("%.1f Km · %s".format(place.distanceKm, place.type.label), fontSize = 12.sp, color = TextGray)
-                Text(place.address, fontSize = 12.sp, color = TextGray)
+                Text(place.subtitle(), fontSize = 14.sp, color = TextGray)
+                Text(place.address, fontSize = 14.sp, color = TextGray)
             }
         },
         text = { Text(place.description) },
         confirmButton = {
-            NavyButton("Rotas") {
-                val destination = Uri.encode("${place.address}, Campina Grande - PB")
-                open(Intent(Intent.ACTION_VIEW, Uri.parse("geo:${place.lat},${place.lng}?q=$destination")))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                val routes = {
+                    val destination = Uri.encode("${place.address}, Campina Grande - PB")
+                    open(Intent(Intent.ACTION_VIEW, Uri.parse("geo:${place.lat},${place.lng}?q=$destination")))
+                }
+                if (place.phone == null) NavyButton("Rotas", onClick = routes)
+                else {
+                    OutlinedButton(routes) { Text("Rotas") }
+                    NavyButton("Ligar") { open(Intent(Intent.ACTION_DIAL, Uri.parse("tel:${place.phone}"))) }
+                }
             }
         },
-        dismissButton = place.phone?.let { phone ->
-            { NavyButton("Contato") { open(Intent(Intent.ACTION_DIAL, Uri.parse("tel:$phone"))) } }
-        },
+        dismissButton = { TextButton(onDismiss) { Text("Fechar") } },
     )
 }

@@ -9,7 +9,23 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.ui.focus.FocusDirection
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role as SemanticsRole
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.input.VisualTransformation
+import app.teajudo.ui.auth.ErrorText
+import app.teajudo.ui.auth.PasswordToggle
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.OutlinedTextField
@@ -43,7 +59,7 @@ import app.teajudo.ui.components.Gap
 import app.teajudo.ui.components.Status
 import app.teajudo.ui.theme.Blue
 import app.teajudo.ui.theme.Navy
-import app.teajudo.ui.theme.Red
+import app.teajudo.ui.theme.ErrorRed
 import app.teajudo.ui.theme.TextGray
 import app.teajudo.ui.theme.Yellow
 
@@ -51,44 +67,57 @@ import app.teajudo.ui.theme.Yellow
 fun SettingsScreen(vm: AccountViewModel, onBack: () -> Unit) = BlueScreen(null) {
     val ui by vm.state.collectAsStateWithLifecycle()
     var deleting by rememberSaveable { mutableStateOf(false) }
-    Column(Modifier.fillMaxWidth(0.8f), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("Idioma", color = Color.White, modifier = Modifier.weight(1f))
-            Text("Português", color = Yellow)
-        }
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text("Idioma: Português", color = Color.White, fontSize = 16.sp)
         ui.user?.let { user ->
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("Notificações", color = Color.White, modifier = Modifier.weight(1f))
-                Text(if (user.notifications) "Ativadas" else "Desativadas", color = Yellow, modifier = Modifier.padding(end = 8.dp))
-                Switch(user.notifications, vm::setNotifications)
+            Row(
+                Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                    .toggleable(user.notifications, role = SemanticsRole.Switch, onValueChange = vm::setNotifications),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text("Notificações", color = Color.White, fontSize = 16.sp, modifier = Modifier.weight(1f))
+                Text(if (user.notifications) "Ativadas" else "Desativadas", color = Color.White, fontSize = 14.sp, modifier = Modifier.padding(end = 8.dp))
+                Switch(user.notifications, null)
             }
-            TextButton({ vm.clearError(); deleting = true }, Modifier.align(Alignment.CenterHorizontally)) {
-                Text("Excluir minha conta", color = Color.White, fontWeight = FontWeight.Bold)
+            Column(
+                Modifier.fillMaxWidth().padding(top = 24.dp).background(Color.White, RoundedCornerShape(12.dp)).padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Text("Excluir conta", fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                Text("Apaga seu perfil, suas mensagens e seus dados pessoais. Não dá para desfazer.", fontSize = 14.sp)
+                Button(
+                    { vm.clearError(); deleting = true }, Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = ErrorRed, contentColor = Color.White),
+                ) { Text("Excluir minha conta") }
             }
         }
-        if (!deleting) ui.error?.let { Text(it, color = Color.White) }
+        if (!deleting) ui.error?.let { Text(it, color = Color.White, fontSize = 14.sp, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Assertive }) }
     }
     Gap(48.dp)
     BackLink(onBack)
     if (deleting) {
         var password by remember { mutableStateOf("") }
+        var shown by remember { mutableStateOf(false) }
+        val canDelete = !ui.busy && password.isNotEmpty()
         AlertDialog(
             onDismissRequest = { deleting = false },
             title = { Text("Excluir conta?") },
             text = {
                 Column {
-                    Text("Sua conta e seus dados pessoais serão apagados. Não dá para desfazer.")
+                    Text("Sua conta, seu perfil, suas mensagens e seus dados pessoais serão apagados. Não dá para desfazer.", fontSize = 14.sp)
                     OutlinedTextField(
                         password, { password = it }, Modifier.fillMaxWidth(),
                         label = { Text("Sua senha") }, singleLine = true,
-                        visualTransformation = PasswordVisualTransformation(),
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                        visualTransformation = if (shown) VisualTransformation.None else PasswordVisualTransformation(),
+                        trailingIcon = { PasswordToggle(shown) { shown = !shown } },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Done),
+                        keyboardActions = KeyboardActions(onDone = { if (canDelete) vm.deleteAccount(password) }),
                     )
-                    ui.error?.let { Text(it, color = Red) }
+                    ErrorText(ui.error)
                 }
             },
             confirmButton = {
-                TextButton({ vm.deleteAccount(password) }, enabled = !ui.busy && password.isNotEmpty()) { Text("Excluir", color = Red) }
+                TextButton({ vm.deleteAccount(password) }, enabled = canDelete) { Text("Excluir", color = if (canDelete) ErrorRed else Color.Unspecified) }
             },
             dismissButton = { TextButton({ deleting = false }) { Text("Cancelar") } },
         )
@@ -99,12 +128,15 @@ fun SettingsScreen(vm: AccountViewModel, onBack: () -> Unit) = BlueScreen(null) 
 fun ProfileScreen(vm: AccountViewModel, modifier: Modifier, onBack: () -> Unit, onOpenChat: (String) -> Unit) {
     val ui by vm.state.collectAsStateWithLifecycle()
     LifecycleResumeEffect(vm) { vm.refresh(); onPauseOrDispose { } }
-    val user = ui.user ?: return
+    val user = ui.user ?: return Column(modifier) {
+        BlueHeader(onBack) {}
+        Status(ui.loading, ui.error, true, "Não foi possível carregar seu perfil.", vm::refresh)
+    }
     Column(modifier.verticalScroll(rememberScrollState())) {
         BlueHeader(onBack) { Avatar(user.name, 96.dp) }
         Column(Modifier.fillMaxWidth().padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Text(user.name, color = Blue, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-            Text("${user.occupation.ifBlank { user.role.label }} · ${user.email}", color = TextGray, fontSize = 13.sp)
+            Text("${user.occupation.ifBlank { user.role.label }} · ${user.email}", color = TextGray, fontSize = 14.sp)
         }
         if (user.role == Role.PROFESSIONAL) ProfessionalRegistration(user.professionalStatus, ui.busy, vm::registerProfessional)
         Text("Grupos que faço parte", fontWeight = FontWeight.Bold, modifier = Modifier.padding(16.dp, 0.dp))
@@ -133,14 +165,30 @@ private fun ProfessionalRegistration(status: ProfessionalStatus, busy: Boolean, 
                 var specialty by rememberSaveable { mutableStateOf("") }
                 var council by rememberSaveable { mutableStateOf("") }
                 var registry by rememberSaveable { mutableStateOf("") }
-                Text("Envie seu registro para ser verificado e poder publicar.", color = TextGray, fontSize = 13.sp)
-                OutlinedTextField(specialty, { specialty = it.take(80) }, Modifier.fillMaxWidth(), label = { Text("Especialidade") }, singleLine = true)
-                OutlinedTextField(council, { council = it.take(20) }, Modifier.fillMaxWidth(), label = { Text("Conselho (ex.: CRM-PB)") }, singleLine = true)
-                OutlinedTextField(registry, { registry = it.take(30) }, Modifier.fillMaxWidth(), label = { Text("Número do registro") }, singleLine = true)
-                NavyButton(if (busy) "Enviando..." else "Enviar para análise", enabled = !busy) { onSubmit(specialty, council, registry) }
+                var tried by rememberSaveable { mutableStateOf(false) }
+                Text("Envie seu registro para ser verificado e poder publicar.", color = TextGray, fontSize = 14.sp)
+                RegistryField("Especialidade", specialty, tried, KeyboardCapitalization.Sentences, false) { specialty = it.take(80) }
+                RegistryField("Conselho (ex.: CRM-PB)", council, tried, KeyboardCapitalization.Characters, false) { council = it.take(20) }
+                RegistryField("Número do registro", registry, tried, KeyboardCapitalization.None, true) { registry = it.take(30) }
+                NavyButton(if (busy) "Enviando..." else "Enviar para análise", enabled = !busy) {
+                    tried = true
+                    if (specialty.isNotBlank() && council.isNotBlank() && registry.isNotBlank()) onSubmit(specialty, council, registry)
+                }
             }
         }
     }
+
+@Composable
+private fun RegistryField(label: String, value: String, tried: Boolean, cap: KeyboardCapitalization, last: Boolean, onChange: (String) -> Unit) {
+    val focus = LocalFocusManager.current
+    val error = tried && value.isBlank()
+    OutlinedTextField(
+        value, onChange, Modifier.fillMaxWidth(), label = { Text(label) }, singleLine = true,
+        isError = error, supportingText = { Text(if (error) "Preencha este campo" else " ") },
+        keyboardOptions = KeyboardOptions(capitalization = cap, imeAction = if (last) ImeAction.Done else ImeAction.Next),
+        keyboardActions = KeyboardActions(onNext = { focus.moveFocus(FocusDirection.Down) }, onDone = { focus.clearFocus() }),
+    )
+}
 
 @Composable
 fun PlansScreen(modifier: Modifier) =
@@ -161,6 +209,6 @@ private fun PlanCard(color: Color, name: String, perks: List<String>, footer: @C
     horizontalAlignment = Alignment.CenterHorizontally,
 ) {
     Text(name, fontWeight = FontWeight.Bold, modifier = Modifier.fillMaxWidth())
-    perks.forEach { Text("• $it", fontSize = 13.sp, modifier = Modifier.fillMaxWidth()) }
+    perks.forEach { Text("• $it", fontSize = 14.sp, modifier = Modifier.fillMaxWidth()) }
     footer()
 }
