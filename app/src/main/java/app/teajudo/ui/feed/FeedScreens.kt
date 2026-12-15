@@ -6,21 +6,24 @@ import android.content.Intent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.wrapContentWidth
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -34,6 +37,12 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.semantics.disabled
+import androidx.compose.ui.semantics.role
+import android.content.res.Configuration
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.material3.TextButton
@@ -45,9 +54,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -56,12 +63,12 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.teajudo.R
 import app.teajudo.ui.components.Avatar
-import app.teajudo.ui.components.SearchField
+import app.teajudo.ui.components.plural
 import app.teajudo.ui.components.Status
 import app.teajudo.ui.theme.Blue
 import app.teajudo.ui.theme.Bubble
 import app.teajudo.ui.theme.Navy
-import app.teajudo.ui.theme.Red
+import app.teajudo.ui.theme.ErrorRed
 import app.teajudo.ui.theme.TextGray
 import app.teajudo.ui.theme.Yellow
 import androidx.compose.foundation.layout.Spacer
@@ -73,7 +80,6 @@ import app.teajudo.model.Author
 import app.teajudo.model.Post
 import app.teajudo.model.ReportTarget
 import app.teajudo.model.fold
-import app.teajudo.ui.components.ImagePlaceholder
 import app.teajudo.ui.components.ModerationDialogs
 import app.teajudo.ui.components.ModerationViewModel
 import app.teajudo.ui.components.MoreMenu
@@ -90,15 +96,21 @@ fun FeedScreen(vm: FeedViewModel, modifier: Modifier, onOpen: (String) -> Unit, 
     Column(modifier) {
         val list = rememberLazyListState()
         // Sem isso a lista segue o item que estava no topo e esconde o melhor resultado.
-        SearchField(query, { query = it; list.requestScrollToItem(0) }, "Buscar temas e profissionais")
+        FeedSearchField(query, { query = it; list.requestScrollToItem(0) })
         if (ui.canPublish) NavyButton("Publicar", Modifier.padding(horizontal = 16.dp), onClick = onPublish)
-        if (query.isNotBlank() && !ui.loading && ui.error == null) Text(
-            when (ui.posts.size) { 0 -> "Nada encontrado"; 1 -> "1 resultado"; else -> "${ui.posts.size}${if (ui.hasMore) "+" else ""} resultados" },
+        if (query.isNotBlank() && ui.posts.isNotEmpty() && !ui.loading && ui.error == null) Text(
+            if (ui.posts.size == 1) "1 resultado" else "${ui.posts.size}${if (ui.hasMore) "+" else ""} resultados",
             fontSize = 12.sp, color = TextGray, modifier = Modifier.padding(horizontal = 16.dp),
         )
-        Status(ui.loading, ui.error, ui.posts.isEmpty() && query.isBlank(), "Nenhuma publicação ainda.", vm::refresh)
-        PullToRefreshBox(isRefreshing = false, onRefresh = vm::refresh, modifier = Modifier.weight(1f)) {
-            PostList(ui.posts, list, ui.hasMore && !ui.loading, query, vm, vm::loadMore, onOpen, onProfessional)
+        // Atualização falhou mas há feed salvo: avisa sem esconder a lista.
+        val stale = ui.error != null && !ui.moreFailed && ui.posts.isNotEmpty() && query.isBlank()
+        if (stale) Notice("Sem conexão — mostrando o que foi salvo.", "Tentar de novo") { vm.refresh() }
+        ui.actionError?.let { Notice(it, "Fechar", vm::dismissActionError) }
+        PullToRefreshBox(isRefreshing = ui.refreshing, onRefresh = { vm.refresh(true) }, modifier = Modifier.weight(1f)) {
+            PostList(
+                ui.posts, list, ui.hasMore, ListStatus(ui.loading && !ui.refreshing, ui.error.takeUnless { stale }, ui.moreFailed, if (query.isBlank()) "Nenhuma publicação ainda." else "Nada encontrado para “${query.trim()}”.", vm::refresh),
+                query, vm, vm::loadMore, onOpen, onProfessional,
+            ) { query = ""; list.requestScrollToItem(0) }
         }
     }
 }
@@ -112,21 +124,58 @@ fun SavedScreen(vm: SavedViewModel, modifier: Modifier, onBack: () -> Unit, onOp
             IconButton(onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Voltar", tint = Blue) }
             Text("Publicações salvas", color = Navy, fontWeight = FontWeight.Bold, fontSize = 18.sp)
         }
-        Status(ui.loading, ui.error, ui.posts.isEmpty(), "Você ainda não salvou nenhuma publicação.", vm::refresh)
-        PostList(ui.posts, rememberLazyListState(), ui.next != null && !ui.loading, "", vm, vm::loadMore, onOpen, onProfessional)
+        PostList(
+            ui.posts, rememberLazyListState(), ui.next != null, ListStatus(ui.loading, ui.error, ui.moreFailed, "Você ainda não salvou nenhuma publicação.", vm::refresh),
+            "", vm, vm::loadMore, onOpen, onProfessional, null,
+        )
     }
 }
 
 @Composable
+private fun Notice(text: String, action: String?, onAction: (() -> Unit)?) = Row(
+    Modifier.fillMaxWidth().background(Bubble).padding(start = 16.dp, end = 8.dp).semantics { liveRegion = LiveRegionMode.Polite },
+    verticalAlignment = Alignment.CenterVertically,
+) {
+    Text(text, Modifier.weight(1f).padding(vertical = 8.dp), color = Navy, fontSize = 14.sp)
+    if (action != null && onAction != null) TextButton(onAction) { Text(action) }
+}
+
+/** Como o SearchField de Components, com "limpar" e reticências (Components não é desta tela). */
+@Composable
+private fun FeedSearchField(value: String, onChange: (String) -> Unit) = OutlinedTextField(
+    value, onChange,
+    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+    placeholder = { Text("Buscar publicações", maxLines = 1, overflow = TextOverflow.Ellipsis) },
+    leadingIcon = { Icon(Icons.Filled.Search, null) },
+    trailingIcon = { if (value.isNotEmpty()) IconButton({ onChange("") }) { Icon(Icons.Filled.Close, "Limpar busca") } },
+    singleLine = true,
+    shape = RoundedCornerShape(24.dp),
+)
+
+private class ListStatus(val loading: Boolean, val error: String?, val moreFailed: Boolean, val emptyText: String, val onRetry: () -> Unit)
+
+@Composable
 private fun PostList(
-    posts: List<Post>, state: LazyListState, hasMore: Boolean, query: String, actions: PostActionsViewModel,
-    onMore: () -> Unit, onOpen: (String) -> Unit, onProfessional: (String) -> Unit,
+    posts: List<Post>, state: LazyListState, hasMore: Boolean, status: ListStatus, query: String, actions: PostActionsViewModel,
+    onMore: () -> Unit, onOpen: (String) -> Unit, onProfessional: (String) -> Unit, onClearSearch: (() -> Unit)?,
 ) = LazyColumn(Modifier.fillMaxSize(), state = state) {
     items(posts, key = { it.id }, contentType = { "post" }) { post ->
         PostCard(post, actions, query, onProfessional) { onOpen(post.id) }
         HorizontalDivider()
     }
-    if (hasMore) item { TextButton(onMore, Modifier.fillMaxWidth()) { Text("Carregar mais") } }
+    item {
+        Column(Modifier.fillMaxWidth().padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            if (status.loading) CircularProgressIndicator()
+            else if (status.error != null) {
+                Text(status.error, color = ErrorRed, fontSize = 14.sp, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+                // Com posts na tela e mais páginas, o erro veio do "carregar mais".
+                TextButton(if (status.moreFailed) onMore else status.onRetry) { Text("Tentar de novo") }
+            } else if (posts.isEmpty()) {
+                Text(status.emptyText, color = TextGray, fontSize = 16.sp, textAlign = TextAlign.Center)
+                if (query.isNotBlank() && onClearSearch != null) TextButton(onClearSearch) { Text("Limpar busca") }
+            } else if (hasMore) TextButton(onMore, Modifier.fillMaxWidth()) { Text("Carregar mais") }
+        }
+    }
 }
 
 @Composable
@@ -135,7 +184,6 @@ private fun PostCard(post: Post, actions: PostActionsViewModel, query: String, o
         PostAuthor(post.author, query, onProfessional)
         Text(highlight(post.title, query), color = Blue, fontSize = 20.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(vertical = 6.dp))
         Text(highlight(post.body, query), fontSize = 14.sp, maxLines = 3, overflow = TextOverflow.Ellipsis)
-        ImagePlaceholder(post.title, Modifier.fillMaxWidth().height(160.dp).padding(top = 8.dp))
         PostActions(post, actions, onOpen)
     }
 }
@@ -146,11 +194,28 @@ fun PostScreen(vm: PostViewModel, moderation: ModerationViewModel, modifier: Mod
     val ui by vm.state.collectAsStateWithLifecycle()
     var text by rememberSaveable { mutableStateOf("") }
     ModerationDialogs(moderation) { blocked -> if (blocked == ui.post?.author?.id) onBack() else vm.refresh() }
+    // Paisagem ou fonte grande: o campo vai para o fim da lista, senão sobra pouca área para ler.
+    val config = LocalConfiguration.current
+    val compact = config.orientation == Configuration.ORIENTATION_LANDSCAPE || config.fontScale >= 1.3f
+    val composer: @Composable () -> Unit = {
+        Row(Modifier.padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            OutlinedTextField(
+                text, { text = it.take(500); vm.clearError() }, Modifier.weight(1f),
+                placeholder = { Text("Escreva um comentário...") }, shape = RoundedCornerShape(24.dp), maxLines = 4,
+                isError = ui.error != null,
+                supportingText = { if (ui.error != null) Text(ui.error!!, color = ErrorRed) else Text("${text.length}/500") },
+            )
+            val canSend = text.isNotBlank() && !ui.sending
+            IconButton({ vm.comment(text.trim()) { text = "" } }, Modifier.semantics { role = Role.Button; if (!canSend) disabled() }, enabled = canSend) {
+                Icon(Icons.AutoMirrored.Filled.Send, "Comentar", tint = if (canSend) Blue else TextGray)
+            }
+        }
+    }
     Column(modifier.fillMaxSize().imePadding()) {
+        IconButton(onBack, Modifier.padding(start = 8.dp)) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Voltar", tint = Blue) }
         LazyColumn(Modifier.weight(1f).padding(horizontal = 16.dp)) {
             item {
-                IconButton(onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Voltar", tint = Blue) }
-                Status(ui.loading && ui.post == null, ui.error, false, "", vm::refresh)
+                Status(ui.loading && ui.post == null, ui.error.takeIf { ui.post == null }, false, "", vm::refresh)
             }
             val post = ui.post ?: return@LazyColumn
             item {
@@ -161,7 +226,6 @@ fun PostScreen(vm: PostViewModel, moderation: ModerationViewModel, modifier: Mod
                 }
                 Text(post.title, color = Blue, fontSize = 22.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(vertical = 8.dp))
                 Text(post.body, fontSize = 16.sp)
-                ImagePlaceholder(post.title, Modifier.fillMaxWidth().height(200.dp).padding(top = 8.dp))
                 PostActions(post, vm)
                 HorizontalDivider()
                 Text("Comentários (${post.commentCount})", fontWeight = FontWeight.Bold, modifier = Modifier.padding(vertical = 8.dp))
@@ -177,17 +241,13 @@ fun PostScreen(vm: PostViewModel, moderation: ModerationViewModel, modifier: Mod
                     if (it.author.id != ui.myId) MoreMenu(moderation, ReportTarget.comment, it.id, it.author)
                 }
             }
-            if (ui.next != null && !ui.loading) item { TextButton(vm::loadMore, Modifier.fillMaxWidth()) { Text("Carregar mais") } }
-        }
-        if (ui.post != null) Row(Modifier.padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            OutlinedTextField(
-                text, { text = it.take(500) }, Modifier.weight(1f),
-                placeholder = { Text("Escreva um comentário...") }, shape = RoundedCornerShape(24.dp), maxLines = 4,
-            )
-            IconButton({ vm.comment(text) { text = "" } }, enabled = !ui.sending) {
-                Icon(Icons.AutoMirrored.Filled.Send, "Comentar", tint = Blue)
+            if (ui.next != null) item {
+                if (ui.loading) CircularProgressIndicator(Modifier.fillMaxWidth().wrapContentWidth().padding(8.dp))
+                else TextButton(vm::loadMore, Modifier.fillMaxWidth()) { Text("Carregar mais") }
             }
+            if (compact) item { composer() }
         }
+        if (!compact && ui.post != null) composer()
     }
 }
 
@@ -200,10 +260,18 @@ fun PublishScreen(vm: PublishViewModel, modifier: Modifier, onDone: () -> Unit) 
     Column(modifier.fillMaxSize().imePadding().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         IconButton(onDone) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Voltar", tint = Blue) }
         Text("Nova publicação", color = Navy, fontWeight = FontWeight.Bold, fontSize = 20.sp)
-        OutlinedTextField(title, { title = it.take(120) }, Modifier.fillMaxWidth(), label = { Text("Título") })
-        OutlinedTextField(body, { body = it.take(5000) }, Modifier.fillMaxWidth(), label = { Text("Texto") }, minLines = 6)
-        ui.error?.let { Text(it, color = Red) }
-        NavyButton(if (ui.loading) "Publicando..." else "Publicar", enabled = !ui.loading) { vm.publish(title, body, onDone) }
+        OutlinedTextField(
+            title, { title = it.take(120); vm.clearError() }, Modifier.fillMaxWidth(), label = { Text("Título") },
+            supportingText = { Text("${title.length}/120") },
+        )
+        OutlinedTextField(
+            body, { body = it.take(5000); vm.clearError() }, Modifier.fillMaxWidth(), label = { Text("Texto") }, minLines = 6,
+            supportingText = { Text("${body.length}/5000") },
+        )
+        ui.error?.let { Text(it, color = ErrorRed, fontSize = 14.sp) }
+        NavyButton(if (ui.loading) "Publicando..." else "Publicar", enabled = !ui.loading && title.isNotBlank() && body.isNotBlank()) {
+            vm.publish(title.trim(), body.trim(), onDone)
+        }
     }
 }
 
@@ -216,8 +284,8 @@ private fun PostAuthor(author: Author, query: String, onProfessional: (String) -
 ) {
     Avatar(author.name, 32.dp)
     Column(Modifier.padding(start = 8.dp)) {
-        Text(highlight(author.name, query), fontWeight = FontWeight.Bold, fontSize = 13.sp)
-        Text(highlight(author.occupation, query), fontSize = 11.sp, color = TextGray)
+        Text(highlight(author.name, query), fontWeight = FontWeight.Bold, fontSize = 14.sp)
+        Text(highlight(author.occupation, query), fontSize = 12.sp, color = TextGray)
     }
 }
 
@@ -225,25 +293,30 @@ private fun PostAuthor(author: Author, query: String, onProfessional: (String) -
 private fun PostActions(post: Post, actions: PostActionsViewModel, onComments: (() -> Unit)? = null) {
     val context = LocalContext.current
     Row(verticalAlignment = Alignment.CenterVertically) {
-        IconButton({ actions.toggleLike(post) }) {
-            Icon(
-                if (post.liked) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
-                if (post.liked) "Descurtir" else "Curtir", tint = if (post.liked) Red else TextGray,
-            )
+        Row(
+            Modifier.defaultMinSize(minWidth = 64.dp, minHeight = 48.dp)
+                .clickable(role = Role.Button) { actions.toggleLike(post) }
+                .semantics(mergeDescendants = true) {
+                    role = Role.Button
+                    contentDescription = "${if (post.liked) "Descurtir" else "Curtir"}, ${plural(post.likeCount, "curtida", "curtidas")}"
+                },
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center,
+        ) {
+            Icon(if (post.liked) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder, null, tint = if (post.liked) ErrorRed else TextGray)
+            Text("${post.likeCount}", fontSize = 14.sp, modifier = Modifier.padding(start = 4.dp, end = 8.dp))
         }
-        Text("${post.likeCount}", fontSize = 13.sp)
         IconButton({
             val send = Intent(Intent.ACTION_SEND).setType("text/plain")
                 .putExtra(Intent.EXTRA_TEXT, "${post.title} — ${post.author.name}, no TEAjudo")
             context.startActivity(Intent.createChooser(send, "Compartilhar"))
-        }) { Icon(Icons.Filled.Share, "Compartilhar", tint = TextGray) }
-        IconButton({ actions.toggleSave(post) }) {
+        }, Modifier.semantics { role = Role.Button }) { Icon(Icons.Filled.Share, "Compartilhar", tint = TextGray) }
+        IconButton({ actions.toggleSave(post) }, Modifier.semantics { role = Role.Button }) {
             Icon(
                 if (post.saved) rememberVectorPainter(Icons.Filled.Star) else painterResource(R.drawable.ic_star_border),
                 if (post.saved) "Remover dos salvos" else "Salvar", tint = if (post.saved) Navy else TextGray,
             )
         }
-        if (onComments != null) TextButton(onComments) { Text(if (post.commentCount == 1) "1 comentário" else "${post.commentCount} comentários") }
+        if (onComments != null) TextButton(onComments, Modifier.semantics { role = Role.Button }) { Text(plural(post.commentCount, "comentário", "comentários")) }
     }
 }
 

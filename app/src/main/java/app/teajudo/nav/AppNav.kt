@@ -10,6 +10,11 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Star
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -67,6 +72,7 @@ import app.teajudo.ui.professional.ProductScreen
 import app.teajudo.ui.professional.ProfessionalScreen
 import app.teajudo.ui.professional.ProfessionalViewModel
 import app.teajudo.ui.theme.Blue
+import app.teajudo.ui.theme.ErrorRed
 import kotlinx.coroutines.launch
 
 /** Sessão para a navegação: quem está logado e como sair. */
@@ -133,10 +139,11 @@ fun AppNav(app: AppContainer) {
         Box(Modifier.fillMaxSize()) {
             NavHost(nav, startDestination = start) {
                 composable("landing") { LandingScreen({ go("login") }, { go("selecao") }, { go("config") }) }
-                composable("selecao") { UserSelectionScreen({ go("cadastro/${it.name}") }, { go("config") }) }
+                composable("selecao") { UserSelectionScreen({ go("cadastro/${it.name}") }, back) { go("config") } }
                 composable("cadastro/{role}") {
-                    val role = Role.valueOf(it.arguments?.getString("role") ?: Role.FAMILY.name)
-                    SignUpScreen(viewModel { AuthViewModel(app.auth) }, role, back) { go("config") }
+                    val role = Role.entries.firstOrNull { r -> r.name == it.arguments?.getString("role") }
+                    if (role == null) LaunchedEffect(Unit) { nav.popBackStack() }
+                    else SignUpScreen(viewModel { AuthViewModel(app.auth) }, role, back) { go("config") }
                 }
                 composable("login") { LoginScreen(viewModel { AuthViewModel(app.auth) }, back) { go("config") } }
                 composable("config") { SettingsScreen(viewModel { AccountViewModel(app.auth, app.chats) }, back) }
@@ -209,6 +216,14 @@ private fun Menu(close: () -> Unit, go: (String) -> Unit, logout: () -> Unit) {
         unselectedContainerColor = Blue, unselectedTextColor = Color.White, unselectedIconColor = Color.White,
     )
     fun item(route: String) = { close(); go(route) }
+    var confirmLogout by remember { mutableStateOf(false) }
+    if (confirmLogout) AlertDialog(
+        onDismissRequest = { confirmLogout = false },
+        title = { Text("Sair da conta?") },
+        text = { Text("Você precisará entrar de novo com seu e-mail e senha.") },
+        confirmButton = { TextButton({ confirmLogout = false; close(); logout() }) { Text("Sair", color = ErrorRed) } },
+        dismissButton = { TextButton({ confirmLogout = false }) { Text("Cancelar") } },
+    )
     ModalDrawerSheet(drawerContainerColor = Blue) {
         IconButton(close) { Icon(Icons.Filled.Close, "Fechar menu", tint = Color.White) }
         NavigationDrawerItem({ Text("Dados Pessoais") }, false, item("perfil"), icon = { Icon(Icons.Filled.AccountCircle, null) }, colors = colors)
@@ -216,7 +231,7 @@ private fun Menu(close: () -> Unit, go: (String) -> Unit, logout: () -> Unit) {
         NavigationDrawerItem({ Text("Assinatura") }, false, item("planos"), icon = { Icon(Icons.Filled.Lock, null) }, colors = colors)
         NavigationDrawerItem({ Text("Configurações") }, false, item("config"), icon = { Icon(Icons.Filled.Settings, null) }, colors = colors)
         NavigationDrawerItem(
-            { Text("Sair da conta") }, false, { close(); logout() },
+            { Text("Sair da conta") }, false, { confirmLogout = true },
             icon = { Icon(Icons.AutoMirrored.Filled.ExitToApp, null) }, colors = colors,
         )
     }

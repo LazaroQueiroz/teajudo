@@ -19,7 +19,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.teajudo.model.AppError
-import app.teajudo.ui.theme.Red
+import app.teajudo.ui.theme.ErrorRed
 import app.teajudo.ui.theme.TextGray
 import kotlinx.coroutines.launch
 
@@ -42,7 +42,7 @@ fun Status(loading: Boolean, error: String?, empty: Boolean, emptyText: String, 
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Text(error, color = Red, modifier = Modifier.weight(1f, fill = false).semantics { liveRegion = LiveRegionMode.Polite })
+            Text(error, color = ErrorRed, modifier = Modifier.weight(1f, fill = false).semantics { liveRegion = LiveRegionMode.Assertive })
             if (onRetry != null) TextButton(onRetry) { Text("Tentar de novo") }
         } else if (empty && !loading) {
             Text(emptyText, color = TextGray, textAlign = TextAlign.Center, modifier = Modifier.padding(16.dp))

@@ -84,6 +84,7 @@ data class ChatUi(
     val error: String? = null,
     val older: String? = null,
     val sending: Boolean = false,
+    val sendError: String? = null,
 )
 
 class ChatViewModel(private val repo: ChatRepository, private val id: String) : ViewModel() {
@@ -130,8 +131,8 @@ class ChatViewModel(private val repo: ChatRepository, private val id: String) : 
         if (body.isEmpty() || ui.value.sending) return
         val clientId = pending?.takeIf { it.first == body }?.second ?: UUID.randomUUID().toString()
         pending = body to clientId
-        ui.update { it.copy(sending = true, error = null) }
-        attempt({ error -> ui.update { it.copy(sending = false, error = error) } }) {
+        ui.update { it.copy(sending = true, sendError = null) }
+        attempt({ error -> ui.update { it.copy(sending = false, sendError = error) } }) {
             repo.send(id, clientId, body)
             pending = null
             ui.update { it.copy(sending = false) }

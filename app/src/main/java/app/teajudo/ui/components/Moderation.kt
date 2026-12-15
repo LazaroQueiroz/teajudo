@@ -2,6 +2,15 @@ package app.teajudo.ui.components
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.material3.RadioButton
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.MoreVert
@@ -26,7 +35,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.teajudo.data.AuthRepository
 import app.teajudo.model.Author
 import app.teajudo.model.ReportTarget
-import app.teajudo.ui.theme.Red
+import app.teajudo.ui.theme.ErrorRed
 import app.teajudo.ui.theme.TextGray
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -78,29 +87,45 @@ fun MoreMenu(vm: ModerationViewModel, target: ReportTarget, id: String, author: 
     IconButton({ open = true }) { Icon(Icons.Filled.MoreVert, "Opções: denunciar ou bloquear ${author.name}", tint = TextGray) }
     DropdownMenu(open, { open = false }) {
         DropdownMenuItem({ Text("Denunciar") }, { open = false; vm.report(target, id) })
-        DropdownMenuItem({ Text("Bloquear ${author.name}") }, { open = false; vm.askBlock(author) })
+        DropdownMenuItem({ Text("Bloquear ${author.name}", color = ErrorRed) }, { open = false; vm.askBlock(author) })
     }
 }
+
+private val REPORT_REASONS = listOf("Spam", "Ofensivo", "Desinformação", "Outro")
 
 @Composable
 fun ModerationDialogs(vm: ModerationViewModel, onBlocked: (String) -> Unit) {
     val ui by vm.state.collectAsStateWithLifecycle()
     LaunchedEffect(ui.blockedId) { ui.blockedId?.let { vm.dismiss(); onBlocked(it) } }
     if (ui.reporting != null) {
-        var reason by rememberSaveable { mutableStateOf("") }
+        // O servidor só aceita texto livre (até 500): o motivo escolhido vai como prefixo.
+        var reason by rememberSaveable { mutableStateOf<String?>(null) }
+        var detail by rememberSaveable { mutableStateOf("") }
         AlertDialog(
             onDismissRequest = vm::dismiss,
             title = { Text("Denunciar") },
             text = {
-                Column {
+                Column(Modifier.selectableGroup()) {
+                    REPORT_REASONS.forEach { option ->
+                        Row(
+                            Modifier.fillMaxWidth().heightIn(min = 48.dp).selectable(option == reason, role = Role.RadioButton) { reason = option },
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            RadioButton(option == reason, null)
+                            Text(option, Modifier.padding(start = 8.dp))
+                        }
+                    }
                     OutlinedTextField(
-                        reason, { reason = it.take(500) }, Modifier.fillMaxWidth(),
-                        label = { Text("Motivo") }, maxLines = 4,
+                        detail, { detail = it.take(450) }, Modifier.fillMaxWidth(),
+                        label = { Text("Detalhes (opcional)") }, maxLines = 4,
+                        supportingText = { Text("${detail.length}/450") },
                     )
-                    ui.error?.let { Text(it, color = Red) }
+                    ui.error?.let { Text(it, color = ErrorRed) }
                 }
             },
-            confirmButton = { TextButton({ vm.sendReport(reason) }, enabled = !ui.busy && reason.isNotBlank()) { Text("Enviar") } },
+            confirmButton = {
+                TextButton({ vm.sendReport(reason.orEmpty() + if (detail.isNotBlank()) ": ${detail.trim()}" else "") }, enabled = !ui.busy && reason != null) { Text("Enviar") }
+            },
             dismissButton = { TextButton(vm::dismiss) { Text("Cancelar") } },
         )
     }
@@ -111,10 +136,10 @@ fun ModerationDialogs(vm: ModerationViewModel, onBlocked: (String) -> Unit) {
             text = {
                 Column {
                     Text("Você deixa de ver as publicações, comentários e mensagens dessa pessoa.")
-                    ui.error?.let { Text(it, color = Red) }
+                    ui.error?.let { Text(it, color = ErrorRed) }
                 }
             },
-            confirmButton = { TextButton(vm::confirmBlock, enabled = !ui.busy) { Text("Bloquear") } },
+            confirmButton = { TextButton(vm::confirmBlock, enabled = !ui.busy) { Text("Bloquear", color = ErrorRed) } },
             dismissButton = { TextButton(vm::dismiss) { Text("Cancelar") } },
         )
     }
