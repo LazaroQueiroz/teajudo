@@ -110,9 +110,12 @@ fun AppFrame(
     onMenu: () -> Unit,
     onTab: (Tab) -> Unit,
     content: @Composable (Modifier) -> Unit,
-) = Scaffold(
+) {
+    // Paisagem em telas de detalhe (conversa, publicação): sem barras, para sobrar altura; a tela tem o próprio Voltar.
+    val compact = current == null && androidx.compose.ui.platform.LocalConfiguration.current.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
+    Scaffold(
     topBar = {
-        Row(
+        if (!compact) Row(
             Modifier.fillMaxWidth().background(Blue).statusBarsPadding().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)).padding(bottom = 4.dp, end = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -122,7 +125,7 @@ fun AppFrame(
         }
     },
     bottomBar = {
-        Column {
+        if (!compact) Column {
             Stripe()
             NavigationBar(containerColor = Blue) {
                 Tab.entries.forEach { tab ->
@@ -142,6 +145,7 @@ fun AppFrame(
         }
     },
 ) { padding -> content(Modifier.padding(padding).consumeWindowInsets(padding)) }
+}
 
 @Composable
 fun SearchField(value: String, onChange: (String) -> Unit, hint: String) = OutlinedTextField(

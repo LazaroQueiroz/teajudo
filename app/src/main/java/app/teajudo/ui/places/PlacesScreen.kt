@@ -14,6 +14,12 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
@@ -134,17 +140,13 @@ fun PlacesScreen(vm: PlacesViewModel, modifier: Modifier) {
             RealMap(places, Modifier.fillMaxSize()) { openId = it.id }
             // Cartão opaco no rodapé do mapa: não mistura com rótulos nem cobre os pins do topo.
             val empty = places.isEmpty() && !ui.loading && ui.error == null
-            if (ui.loading || ui.error != null || empty) Surface(
+            if (ui.loading || empty) Surface(
                 // Largura total menos margens, acima da atribuição do OSM: o texto tem espaço e o cartão fica baixo.
                 Modifier.align(Alignment.BottomCenter).padding(start = 8.dp, end = 8.dp, bottom = 36.dp),
                 shape = RoundedCornerShape(12.dp), color = Color.White, shadowElevation = 4.dp,
             ) {
                 Row(Modifier.padding(start = 12.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                     when {
-                        ui.error != null -> {
-                            Text(ui.error!!, color = ErrorRed, fontSize = 14.sp, modifier = Modifier.weight(1f).padding(vertical = 8.dp).semantics { liveRegion = LiveRegionMode.Assertive })
-                            TextButton(vm::refresh) { Text("Tentar de novo") }
-                        }
                         ui.loading -> CircularProgressIndicator(Modifier.padding(12.dp).size(24.dp))
                         else -> {
                             Text("Nenhum local com esses filtros.", color = TextGray, fontSize = 14.sp, modifier = Modifier.weight(1f, fill = false).padding(vertical = 8.dp))
@@ -152,6 +154,15 @@ fun PlacesScreen(vm: PlacesViewModel, modifier: Modifier) {
                         }
                     }
                 }
+            }
+        }
+    }
+    val errorBar = @Composable {
+        // Faixa, não cartão sobre o mapa: não cobre pins e o texto usa a largura toda.
+        ui.error?.let { err ->
+            Row(Modifier.fillMaxWidth().background(Bubble).padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(err, color = ErrorRed, fontSize = 14.sp, modifier = Modifier.weight(1f).padding(vertical = 8.dp).semantics { liveRegion = LiveRegionMode.Assertive })
+                TextButton(vm::refresh) { Text("Tentar de novo") }
             }
         }
     }
@@ -167,31 +178,37 @@ fun PlacesScreen(vm: PlacesViewModel, modifier: Modifier) {
             color = Blue, fontWeight = FontWeight.Bold, fontSize = 14.sp, modifier = Modifier.padding(16.dp, 4.dp),
         )
     }
-    val list = @Composable { m: Modifier ->
-        LazyColumn(m.padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            items(places, key = { it.id }) { place ->
-                Row(
-                    Modifier.fillMaxWidth().background(Bubble, RoundedCornerShape(12.dp))
-                        .clickable(onClickLabel = "Ver detalhes", role = Role.Button) { openId = place.id }
-                        .padding(10.dp).semantics(mergeDescendants = true) { },
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Icon(place.type.icon(), null, tint = place.type.color())
-                    Column(Modifier.padding(start = 8.dp)) {
-                        Text(place.name, color = Navy, fontWeight = FontWeight.Bold)
-                        Text(place.subtitle(), fontSize = 14.sp, color = TextGray)
-                    }
+    val rows: LazyListScope.() -> Unit = {
+        items(places, key = { it.id }) { place ->
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 16.dp).background(Bubble, RoundedCornerShape(12.dp))
+                    .clickable(onClickLabel = "Ver detalhes", role = Role.Button) { openId = place.id }
+                    .padding(10.dp).semantics(mergeDescendants = true) { },
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(place.type.icon(), null, tint = place.type.color())
+                Column(Modifier.padding(start = 8.dp)) {
+                    Text(place.name, color = Navy, fontWeight = FontWeight.Bold)
+                    Text(place.subtitle(), fontSize = 14.sp, color = TextGray)
                 }
             }
         }
     }
-    if (landscape) Row(modifier) {
+    val list = @Composable { m: Modifier ->
+        LazyColumn(m.padding(vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) { rows() }
+    }
+    if (landscape) Column(modifier) { errorBar(); Row(Modifier.weight(1f)) {
         map(Modifier.weight(1f).fillMaxHeight())
-        Column(Modifier.weight(1f)) {
-            controls()
-            list(Modifier.weight(1f))
+        // Um único scroll: busca e filtros saem da tela junto com a lista, em vez de sobrar ~150px para ela.
+        LazyColumn(
+            Modifier.weight(1f).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.End)),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            item { Column { controls() } }
+            rows()
         }
-    } else Column(modifier) {
+    } } else Column(modifier) {
+        errorBar()
         controls()
         map(Modifier.fillMaxWidth().weight(1.3f))
         list(Modifier.weight(1f))
